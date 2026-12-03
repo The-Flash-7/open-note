@@ -135,7 +135,6 @@ class PythonGateway {
       p.join(supportDirectory.path, 'engine', 'opennote-engine.exe'),
       p.join(supportDirectory.path, 'engine', 'main.py'),
       p.join(Directory.current.path, 'engine', 'main.py'),
-      p.join(Directory.current.path, 'embedding_service', 'main.py'),
     ];
     for (final path in candidates) {
       if (File(path).existsSync()) return path;

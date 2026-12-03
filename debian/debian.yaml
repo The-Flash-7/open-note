@@ -1,16 +1,16 @@
 flutter_app:
-  command: OpenNote
+  command: open_note
   arch: x64
   parent: /usr/local/lib
-  nonInteractive: false
+  nonInteractive: true
 
 control:
-  Package: OpenNote
-  Version: 2.0.0
+  Package: opennote
+  Version: 3.2.14
   Architecture: amd64
   Priority: optional
-  Depends: libgtk-3-0, libkeybinder-3.0-0, libsqlite3-0, libstdc++6, libc6
-  Maintainer: litongshuai
+  Depends: libgtk-3-0, libayatana-appindicator3-1, libsqlite3-0, libstdc++6, libc6
+  Maintainer: litongshuai <litongshuai@users.noreply.github.com>
   Description: A cross-platform intelligent note-taking Agent application.
 
 options:

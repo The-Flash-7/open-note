@@ -12,7 +12,7 @@ body:
     id: version
     attributes:
       label: 软件版本
-      description: 例如 v1.0.0 或具体 Commit Hash
+      description: 例如 v3.2.14 或具体 Commit Hash
       placeholder: 请填写您使用的版本号
     validations:
       required: true
@@ -47,8 +47,8 @@ body:
       label: 安装方式
       options:
         - 官方安装包 (.dmg/.exe/.deb)
-        - 包管理器 (pip)
-        - 源码编译
+        - CLI / MCP (pip)
+        - 源码运行
         - 其他
     validations:
       required: true

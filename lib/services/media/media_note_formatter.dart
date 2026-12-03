@@ -39,12 +39,12 @@ String buildMediaNoteContent({
 bool hasMeaningfulSpeech(String transcript) {
   var text = transcript.toLowerCase();
   text = text.replaceAll(RegExp(r'\[\d{2}:\d{2}(?::\d{2})?\]'), ' ');
-  text = text.replaceAll(RegExp(r'[\(（]\s*(无法听到|無法聽到|听不清|聽不清)\s*[\)）]'), ' ');
+  text = text.replaceAll(RegExp(r'[(（]\s*(无法听到|無法聽到|听不清|聽不清)\s*[)）]'), ' ');
   text = text.replaceAll(
     RegExp(r'\[(music|blank_audio|silence|音乐|靜音|静音)\]'),
     ' ',
   );
-  text = text.replaceAll(RegExp(r'[\s\.\,;:!?，。！？、；：\-—…（）()\[\]【】]'), '');
+  text = text.replaceAll(RegExp(r'[\s.,;:!?，。！？、；：\-—…（）()\[\]【】]'), '');
   return text.isNotEmpty;
 }
 

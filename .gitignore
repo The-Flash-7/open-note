@@ -1,0 +1,87 @@
+# OS / IDE
+.DS_Store
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+*.swp
+
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+/build/
+/coverage/
+**/doc/api/
+**/ios/Flutter/.last_build_id
+app.*.symbols
+app.*.map.json
+
+# macOS / CocoaPods
+macos/Pods/
+macos/Podfile.lock
+**/xcuserdata/
+**/dgph
+**/Flutter/ephemeral/
+**/Pods/
+
+# Linux / Windows build outputs
+linux/flutter/ephemeral/
+windows/flutter/ephemeral/
+windows/x64/
+windows/x86/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.[Cc]ache
+!*.[Cc]ache/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+packages/*/build/
+packages/*/dist/
+/dist/
+
+# Local engine build output; assets/engine.zip is the tracked source fallback.
+/assets/engine/opennote-engine
+/assets/engine/opennote-engine.exe
+/.pyinstaller/
+
+# OpenNote local data / secrets
+secrets.vault
+secrets.key
+engine_data/
+chroma_data/
+media_tools/
+*.db
+*.db-wal
+*.db-shm
+/OpenNote-*.dmg
+
+# Local-only helpers, release drafts and installer assets
+scripts/pypi_build
+release_info.md
+/shots/
+release_script.md
+/build_assets/
+
+# Mobile is not published; keep the local source out of Git.
+/android/
+/ios/
+/scripts/install_ios.sh
+
+# Internal design notes are kept locally, not in the public repository.
+/docs/ARCHITECTURE.md
+/docs/OPTIMIZATION_BACKLOG.md
+/docs/PHASE3_BASELINE.md
+/docs/PLUGIN_DEVELOPMENT.md
+/docs/PLUGINS.md
+/docs/PROMPT_CACHE.md
+/docs/SKILLS.md
+/docs/design/

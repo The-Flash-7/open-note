@@ -74,7 +74,7 @@ opennote db stats --json
 
 ## 数据库兼容
 
-CLI 与 OpenNote 3.2.12 共用 schema v3，能打开 2.x / 3.x 旧库并自动补列；不会删除旧笔记。
+CLI 与 OpenNote 3.2.14 共用 schema v3，能打开 2.x / 3.x 旧库并自动补列；不会删除旧笔记。
 App 正在运行时也可以读写。App 仍然是 schema 迁移的权威方。
 
 ## 相关包

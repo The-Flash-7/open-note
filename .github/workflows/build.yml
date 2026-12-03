@@ -1,13 +1,60 @@
-name: Build & Release
+name: CI & Linux Release
 
 on:
   push:
-    tags:
-      - 'v*'
+    branches: [main]
+    tags: ['v*']
+  pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.41.7'
+          channel: stable
+          cache: true
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Flutter dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+
+      - name: Flutter tests
+        run: flutter test
+
+      - name: Python package tests
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install \
+            -e packages/open-note-core \
+            -e packages/open-note-cli \
+            -e packages/open-note-mcp
+          python -m unittest discover -s packages/tests -v
+
   build-linux:
+    name: Build Linux package
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,61 +67,62 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          channel: 'stable'
+          flutter-version: '3.41.7'
+          channel: stable
+          cache: true
 
-      - name: Install Linux Dependencies
+      - name: Install Linux dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev libkeybinder-3.0-0 libkeybinder-3.0-dev gir1.2-keybinder-3.0
+          sudo apt-get install -y \
+            clang cmake ninja-build pkg-config \
+            libgtk-3-dev liblzma-dev libstdc++-12-dev \
+            libayatana-appindicator3-dev
 
-      - name: Install Python Dependencies
+      - name: Build local engine
         run: |
-          pip install -r embedding_service/requirements.txt
-          pip install pyinstaller>=6.0
+          python -m pip install --upgrade pip
+          ./scripts/build_engine.sh
 
-      - name: Build Python Service
-        run: |
-          chmod +x scripts/build_embedding_service_linux.sh
-          ./scripts/build_embedding_service_linux.sh
-
-      - name: Install Flutter Dependencies
+      - name: Flutter dependencies
         run: flutter pub get
 
-      - name: Install flutter_build_debian
-        run: |
-          dart pub global activate flutter_build_debian
-
-      - name: Build Linux App
+      - name: Build Linux app
         run: flutter build linux --release
 
-      - name: Build Debian Package
-        run: flutter_build_debian
+      - name: Build Debian package
+        run: |
+          dart pub global activate flutter_build_debian 0.0.1
+          export PATH="$PATH:$HOME/.pub-cache/bin"
+          VERSION="$(awk -F'[+ ]' '/^version:/{print $2; exit}' pubspec.yaml)"
+          test -n "$VERSION"
+          flutter_build_debian build --build-version "$VERSION"
+          bash debian/rename_deb.sh
 
-      - name: Rename Debian Package
-        run: bash debian/rename_deb.sh
-
-      - name: Upload Linux Artifact
+      - name: Upload Linux artifact
         uses: actions/upload-artifact@v4
         with:
           name: OpenNote-linux
-
-          path: debian/packages/*.deb
+          path: debian/packages/OpenNote*.deb
+          if-no-files-found: error
+          retention-days: 7
 
   release:
+    name: Create release
     needs: build-linux
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/')
     permissions:
       contents: write
     steps:
-      - name: Download Linux Artifact
+      - name: Download Linux artifact
         uses: actions/download-artifact@v4
         with:
           name: OpenNote-linux
 
-      - name: Create Release
+      - name: Create release
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            OpenNote*.deb
+          files: OpenNote*.deb
           generate_release_notes: true
+          fail_on_unmatched_files: true

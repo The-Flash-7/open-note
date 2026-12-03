@@ -10,8 +10,6 @@
   <a href="https://github.com/The-Flash-7/open-note/releases"><b>发布记录</b></a>
   &nbsp;·&nbsp;
   <a href="#快速开始"><b>快速开始</b></a>
-  &nbsp;·&nbsp;
-  <a href="docs/ARCHITECTURE.md"><b>架构设计</b></a>
 </p>
 
 <p align="center">
@@ -45,7 +43,7 @@ OpenNote 不是「聊天框旁边放一个笔记列表」。
 | **技能与扩展** | 兼容 Agent Skills 的 `SKILL.md` 包、ZIP 导入、标签筛选、插件与 MCP |
 | **自动化** | 从笔记和对话识别时间承诺，生成待办、提醒与日历事件；支持定时 / 事件 / 关键词触发 |
 | **音视频转笔记** | 链接或本地文件 → 本地 whisper.cpp 转录 → AI 结构化整理，全过程可视化 |
-| **全平台** | Flutter 原生编译，桌面端与移动端共用同一套数据模型和内核 |
+| **桌面优先** | macOS / Windows / Linux 原生编译；iOS / Android 源码保留，暂不发布安装包 |
 
 ## 界面
 
@@ -197,7 +195,7 @@ OpenNote 会从笔记和对话里识别时间承诺，把「下周跟进一下�
 ### 环境
 
 - Flutter **3.41+** / Dart **3.11+**
-- macOS、Windows、Linux、iOS 或 Android 的 Flutter 开发环境
+- macOS、Windows 或 Linux 的 Flutter 开发环境
 - 可选：Python **3.10+**（本地引擎、CLI、MCP）
 
 ### 从源码运行
@@ -218,18 +216,13 @@ flutter --no-version-check run -d macos
 # macOS
 flutter build macos --release
 
-# iOS
-flutter build ios --release --no-codesign
-
-# Android
-flutter build apk --release
-
 # Windows / Linux
 flutter build windows --release
 flutter build linux --release
 ```
 
-iOS 真机安装可用 `./scripts/install_ios.sh`；Android 需要先在 Android Studio 中安装对应 SDK。
+当前自动发布只覆盖 Linux；macOS DMG 和 Windows Inno Setup 安装包流程后续接入。
+iOS / Android 端暂不发布，源码也不纳入当前公开仓库。
 
 ### 本地引擎（可选）
 
@@ -244,8 +237,11 @@ python main.py --port 8765 --token dev-token \
   --model-dir "$HOME/Library/Application Support/net.zsdn.opennote/models/embedding-gemma/fp16"
 ```
 
-开发模式会自动发现 `./engine/main.py`；打包版从数据目录的 `engine/opennote-engine` 启动。
-构建单文件引擎使用 `scripts/build_engine.sh`。
+开发模式会自动发现 `./engine/main.py`；打包版优先从数据目录的 `engine/opennote-engine`
+启动，二进制缺失时回退到 `assets/engine.zip` 源码包 + 系统 Python。
+
+构建单文件引擎使用 `scripts/build_engine.sh`。脚本会生成
+`assets/engine/opennote-engine`，并同步刷新 `assets/engine.zip`。
 
 ### 开发检查
 
@@ -294,7 +290,7 @@ MCP Server 通过 stdio 暴露 **16 个工具**、**2 个资源**和 `weekly_rev
 }
 ```
 
-完整参数、工具列表和 Python 版本兼容性见
+客户端配置和完整工具列表见 [MCP 安装说明](docs/mcp/MCP_INSTALL.md) 与
 [packages/open-note-mcp](packages/open-note-mcp/README.md)。CLI / MCP 当前版本为 **0.4.0**，
 依赖 `mcp>=1.0,<2`，与 App 的 schema v3 保持同步。
 
@@ -332,13 +328,13 @@ flowchart LR
   T --> DB
 ```
 
-- **UI**：Flutter 单代码库，桌面与移动端共用状态、主题和交互组件。
+- **UI**：Flutter 单代码库，桌面端共用状态、主题和交互组件。
 - **Harness**：模型原生工具调用、需求契约、Token 预算、滚动摘要、压缩与工具结果外置。
 - **知识库**：结构感知分块、FTS5 中文二元组、本地 ONNX 向量、RRF 融合和引用编号。
 - **扩展**：技能三级渐进披露、声明式插件、MCP 客户端 / 服务端。
 - **存储**：SQLite WAL + FTS5 + schema v3；所有核心数据本地可读、可迁移。
 
-更详细的分层、协议和设计取舍见 [架构设计](docs/ARCHITECTURE.md)。
+更详细的分层、协议和设计取舍见官网文档站。
 
 ## 版本
 
@@ -360,19 +356,17 @@ flowchart LR
 lib/             Flutter UI、Agent、存储与服务
 engine/          本地 Python 引擎（RAG / 解析 / 重排）
 packages/        open-note-core / cli / mcp 三个 Python 包
-macos/ ios/      Apple 平台原生工程
-android/ windows/ linux/
-docs/            架构、技能、插件与设计文档
-scripts/         构建、检查、发布与真机安装脚本
+macos/           macOS 原生工程
+windows/         Windows 原生工程
+linux/           Linux 原生工程
+docs/            MCP 安装说明与 README 截图
+scripts/         构建、检查与发布脚本
 test/            Flutter 测试
 ```
 
 ## 文档
 
-- [架构设计](docs/ARCHITECTURE.md)
-- [技能包格式](docs/SKILLS.md)
-- [扩展与插件开发](docs/PLUGIN_DEVELOPMENT.md)
-- [插件与 MCP 速查](docs/PLUGINS.md)
+- [MCP 安装说明](docs/mcp/MCP_INSTALL.md)
 - [Python 包维护与发布](packages/README.md)
 - [Flutter 变更日志](CHANGELOG.md)
 - [Python 包更新日志](packages/CHANGELOG.md)
