@@ -56,6 +56,20 @@ void main() {
       expect(parsed.hasInstaller, isTrue);
     });
 
+    test('picks the Windows x64 setup installer', () {
+      final parsed = AppRelease.fromGitHub(
+        release([
+          asset('OpenNote-v9.9.9-mac_arm64.dmg'),
+          asset('OpenNote-v9.9.9-linux_amd64.deb'),
+          asset('OpenNote-v9.9.9-windows_x86_64_setup.exe'),
+        ]),
+        assetExtension: 'exe',
+        assetKeywords: const ['windows', 'x86_64'],
+      );
+      expect(parsed.assetName, 'OpenNote-v9.9.9-windows_x86_64_setup.exe');
+      expect(parsed.hasInstaller, isTrue);
+    });
+
     test('matches linux amd64 as x86_64', () {
       final parsed = AppRelease.fromGitHub(
         release([
