@@ -1,0 +1,33 @@
+{
+  "id": "com.example.hello",
+  "name": "Hello Tools",
+  "version": "1.0.0",
+  "apiVersion": "1",
+  "description": "OpenNote 插件示例：一个 HTTP 工具与一个演示技能。",
+  "author": "OpenNote",
+  "permissions": ["network"],
+  "contributes": {
+    "tools": [
+      {
+        "name": "hello",
+        "description": "向示例服务问好，演示 HTTP 工具模板。",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {"type": "string", "description": "名字"}
+          },
+          "required": ["name"]
+        },
+        "kind": "http",
+        "request": {
+          "method": "GET",
+          "url": "https://httpbin.org/get?name={{name}}",
+          "headers": {"Accept": "application/json"}
+        },
+        "risk": "low",
+        "timeoutSeconds": 20
+      }
+    ],
+    "skills": ["skills/plugin-demo"]
+  }
+}

@@ -1,5 +1,6 @@
 import Cocoa
 import FlutterMacOS
+import desktop_multi_window
 
 class MainFlutterWindow: NSWindow {
   override func awakeFromNib() {
@@ -8,16 +9,23 @@ class MainFlutterWindow: NSWindow {
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
 
-    // 无标题栏配置（保留原生按钮）
-    self.styleMask.insert(.fullSizeContentView)
-    self.titlebarAppearsTransparent = true
-    self.titleVisibility = .hidden
-
-    // 设置白色背景（必须在样式设置之后，否则会被覆盖）
-    self.backgroundColor = NSColor.white
-    self.isOpaque = true
-
     RegisterGeneratedPlugins(registry: flutterViewController)
+
+    // Tray panels have their own Flutter engine. Register the generated
+    // plugins there as well, otherwise window_manager/tray plugins would be
+    // missing from the secondary window.
+    FlutterMultiWindowPlugin.setOnWindowCreatedCallback { controller in
+      RegisterGeneratedPlugins(registry: controller)
+      // Tray panels paint a rounded card, caret and shadow themselves. The
+      // native window must be truly transparent, otherwise AppKit fills the
+      // shadow apron with opaque black.
+      controller.backgroundColor = .clear
+      if let window = controller.view.window {
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.hasShadow = false
+      }
+    }
 
     super.awakeFromNib()
   }

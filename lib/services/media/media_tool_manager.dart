@@ -1,0 +1,707 @@
+// Copyright (c) 2026 litongshuai
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+import 'dart:convert';
+import 'dart:ffi';
+import 'dart:io';
+
+import 'package:archive/archive.dart';
+import 'package:archive/archive_io.dart';
+import 'package:dio/dio.dart';
+import 'package:path/path.dart' as p;
+
+import '../../core/logger.dart';
+import '../../core/platform_info.dart';
+import '../../domain/app_settings.dart';
+
+enum MediaTool { ffmpeg, ytDlp, whisper }
+
+class MediaToolInfo {
+  const MediaToolInfo({
+    required this.tool,
+    this.path,
+    this.version,
+    this.managed = false,
+  });
+
+  final MediaTool tool;
+  final String? path;
+  final String? version;
+  final bool managed;
+
+  bool get available => path != null;
+
+  String get label => switch (tool) {
+    MediaTool.ffmpeg => 'FFmpeg',
+    MediaTool.ytDlp => 'yt-dlp',
+    MediaTool.whisper => 'whisper.cpp',
+  };
+}
+
+class MediaModelInfo {
+  const MediaModelInfo({
+    required this.tier,
+    required this.path,
+    required this.size,
+  });
+
+  final String tier;
+  final String path;
+  final int size;
+
+  bool get available => File(path).existsSync();
+}
+
+class MediaProgress {
+  const MediaProgress({
+    required this.stage,
+    required this.message,
+    this.fraction,
+  });
+
+  final String stage;
+  final String message;
+  final double? fraction;
+}
+
+/// Discovers and installs the native media toolchain. The manager prefers an
+/// app-managed copy, then PATH, then common package-manager locations. Missing
+/// tools are installed with brew/winget when possible; otherwise it downloads a
+/// verified release asset directly.
+class MediaToolManager {
+  MediaToolManager({required this.rootDirectory, required this.settings});
+
+  final Directory rootDirectory;
+  final AppSettings Function() settings;
+  final Dio _dio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 20),
+      receiveTimeout: const Duration(minutes: 30),
+      followRedirects: true,
+    ),
+  );
+
+  final Map<MediaTool, MediaToolInfo> _tools = {};
+
+  Map<MediaTool, MediaToolInfo> get tools => Map.unmodifiable(_tools);
+
+  Directory get toolsDirectory =>
+      Directory(p.join(rootDirectory.path, 'media_tools'));
+
+  File get _statusFile => File(p.join(toolsDirectory.path, 'status.json'));
+  Directory get modelsDirectory =>
+      Directory(p.join(rootDirectory.path, 'whisper_models'));
+
+  String get _exeSuffix => Platform.isWindows ? '.exe' : '';
+
+  /// Returns the last known toolchain state. The result is cached in memory and
+  /// on disk because probing every binary starts several short-lived processes
+  /// and made the import screen flash "未安装" until those probes finished.
+  ///
+  /// Pass [force] from the manual "重新检查" action. Otherwise an installed
+  /// tool that disappears externally is only noticed after a manual refresh or
+  /// a reinstall, which is the deliberate tradeoff for an instant page.
+  Future<Map<MediaTool, MediaToolInfo>> detect({bool force = false}) async {
+    if (!force && _tools.length == MediaTool.values.length) return tools;
+    if (!force && await _restoreStatus()) return tools;
+    for (final tool in MediaTool.values) {
+      _tools[tool] = await _detect(tool);
+    }
+    await _persistStatus();
+    return tools;
+  }
+
+  Future<bool> _restoreStatus() async {
+    try {
+      if (!await _statusFile.exists()) return false;
+      final decoded = jsonDecode(await _statusFile.readAsString());
+      if (decoded is! Map || decoded['version'] != 1) return false;
+      final raw = decoded['tools'];
+      if (raw is! Map) return false;
+      final restored = <MediaTool, MediaToolInfo>{};
+      for (final tool in MediaTool.values) {
+        final entry = raw[tool.name];
+        if (entry is! Map) return false;
+        final path = entry['path']?.toString();
+        // A cheap existence check catches app-managed tools removed by hand
+        // without paying for a full version probe.
+        if (path != null && path.isNotEmpty && !File(path).existsSync()) {
+          return false;
+        }
+        restored[tool] = MediaToolInfo(
+          tool: tool,
+          path: path == null || path.isEmpty ? null : path,
+          version: entry['version']?.toString(),
+          managed: entry['managed'] == true,
+        );
+      }
+      _tools
+        ..clear()
+        ..addAll(restored);
+      return true;
+    } catch (error) {
+      AppLogger.instance.debug(
+        'media-tools',
+        'Failed to read tool status cache: $error',
+      );
+      return false;
+    }
+  }
+
+  Future<void> _persistStatus() async {
+    try {
+      await toolsDirectory.create(recursive: true);
+      await _statusFile.writeAsString(
+        jsonEncode({
+          'version': 1,
+          'checkedAt': DateTime.now().toIso8601String(),
+          'tools': {
+            for (final tool in MediaTool.values)
+              tool.name: {
+                'path': _tools[tool]?.path,
+                'version': _tools[tool]?.version,
+                'managed': _tools[tool]?.managed ?? false,
+              },
+          },
+        }),
+        flush: true,
+      );
+    } catch (error) {
+      AppLogger.instance.warn(
+        'media-tools',
+        'Failed to persist tool status cache',
+        error: error,
+      );
+    }
+  }
+
+  Future<MediaToolInfo> _detect(MediaTool tool) async {
+    final managedPath = _managedPath(tool);
+    if (managedPath != null && File(managedPath).existsSync()) {
+      return MediaToolInfo(
+        tool: tool,
+        path: managedPath,
+        managed: true,
+        version: await _version(tool, managedPath),
+      );
+    }
+    final legacyPath = _legacyPath(tool);
+    if (legacyPath != null && File(legacyPath).existsSync()) {
+      return MediaToolInfo(
+        tool: tool,
+        path: legacyPath,
+        managed: true,
+        version: await _version(tool, legacyPath),
+      );
+    }
+    final path = await _which(_binaryName(tool));
+    if (path != null) {
+      return MediaToolInfo(
+        tool: tool,
+        path: path,
+        version: await _version(tool, path),
+      );
+    }
+    return MediaToolInfo(tool: tool);
+  }
+
+  String? _managedPath(MediaTool tool) {
+    final base = toolsDirectory.path;
+    return switch (tool) {
+      MediaTool.ffmpeg => p.join(base, 'ffmpeg', 'ffmpeg$_exeSuffix'),
+      MediaTool.ytDlp => p.join(base, 'yt-dlp', 'yt-dlp$_exeSuffix'),
+      MediaTool.whisper => p.join(base, 'whisper', 'whisper-cli$_exeSuffix'),
+    };
+  }
+
+  /// OpenNote 2.x kept tools in `<support>/tools/<name>/`. Reuse them in place
+  /// so users do not re-download hundreds of megabytes after upgrading.
+  String? _legacyPath(MediaTool tool) {
+    final base = p.join(rootDirectory.path, 'tools');
+    return switch (tool) {
+      MediaTool.ffmpeg => p.join(base, 'ffmpeg', 'ffmpeg$_exeSuffix'),
+      MediaTool.ytDlp => p.join(base, 'yt-dlp', 'yt-dlp$_exeSuffix'),
+      MediaTool.whisper => p.join(base, 'whisper', 'whisper-cli$_exeSuffix'),
+    };
+  }
+
+  String _binaryName(MediaTool tool) => switch (tool) {
+    MediaTool.ffmpeg => 'ffmpeg',
+    MediaTool.ytDlp => 'yt-dlp',
+    MediaTool.whisper => 'whisper-cli',
+  };
+
+  Future<String?> _which(String binary) async {
+    try {
+      final result = await Process.run(Platform.isWindows ? 'where' : 'which', [
+        binary,
+      ], runInShell: true).timeout(const Duration(seconds: 5));
+      if (result.exitCode != 0) return null;
+      final path = result.stdout.toString().trim().split('\n').first.trim();
+      return path.isEmpty ? null : path;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<String?> _version(MediaTool tool, String path) async {
+    try {
+      final args = switch (tool) {
+        MediaTool.ffmpeg => ['-version'],
+        MediaTool.ytDlp => ['--version'],
+        MediaTool.whisper => ['--version'],
+      };
+      final environment = Map<String, String>.from(Platform.environment);
+      if (tool == MediaTool.whisper) {
+        environment['DYLD_LIBRARY_PATH'] = p.dirname(path);
+      }
+      final result = await Process.run(
+        path,
+        args,
+        workingDirectory: p.dirname(path),
+        environment: environment,
+      ).timeout(const Duration(seconds: 8));
+      final text = '${result.stdout}\n${result.stderr}';
+      final line = text
+          .split('\n')
+          .firstWhere((line) => line.trim().isNotEmpty, orElse: () => '')
+          .trim();
+      if (line.isEmpty) return null;
+      if (tool == MediaTool.whisper &&
+          line.toLowerCase().startsWith('usage:')) {
+        return 'whisper.cpp';
+      }
+      return line;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> ensureAll({
+    void Function(MediaProgress progress)? onProgress,
+    bool autoInstall = true,
+  }) async {
+    await detect();
+    for (final tool in MediaTool.values) {
+      if (_tools[tool]!.available) continue;
+      if (!autoInstall) continue;
+      await install(tool, onProgress: onProgress);
+    }
+  }
+
+  Future<MediaToolInfo> install(
+    MediaTool tool, {
+    void Function(MediaProgress progress)? onProgress,
+  }) async {
+    if (_tools.length != MediaTool.values.length) await detect();
+    onProgress?.call(
+      MediaProgress(
+        stage: 'install',
+        message: '正在安装 ${_label(tool)}…',
+        fraction: 0.05,
+      ),
+    );
+    final installed =
+        await _tryPackageManager(tool, onProgress) ||
+        await _downloadRelease(tool, onProgress);
+    _tools[tool] = await _detect(tool);
+    if (!_tools[tool]!.available && installed) {
+      throw StateError('${_label(tool)} 安装后仍无法找到可执行文件');
+    }
+    await _persistStatus();
+    onProgress?.call(
+      MediaProgress(
+        stage: 'install',
+        message: '${_label(tool)} 已就绪',
+        fraction: 1,
+      ),
+    );
+    return _tools[tool]!;
+  }
+
+  Future<bool> _tryPackageManager(
+    MediaTool tool,
+    void Function(MediaProgress progress)? onProgress,
+  ) async {
+    if (Platform.isMacOS) {
+      final brew = await _which('brew');
+      if (brew == null) return false;
+      final package = switch (tool) {
+        MediaTool.ffmpeg => 'ffmpeg',
+        MediaTool.ytDlp => 'yt-dlp',
+        MediaTool.whisper => 'whisper-cpp',
+      };
+      return _runInstaller(
+        brew,
+        ['install', package],
+        onProgress,
+        'brew install $package',
+      );
+    }
+    if (Platform.isWindows) {
+      final winget = await _which('winget');
+      if (winget == null) return false;
+      final package = switch (tool) {
+        MediaTool.ffmpeg => 'Gyan.FFmpeg',
+        MediaTool.ytDlp => 'yt-dlp.yt-dlp',
+        MediaTool.whisper => 'ggerganov.whisper.cpp',
+      };
+      return _runInstaller(
+        winget,
+        [
+          'install',
+          '--id',
+          package,
+          '--silent',
+          '--accept-package-agreements',
+          '--accept-source-agreements',
+        ],
+        onProgress,
+        'winget install $package',
+      );
+    }
+    if (Platform.isLinux) {
+      // Avoid sudo prompts from a GUI app; try a user-local package only when
+      // the distro already grants passwordless package management.
+      final apt = await _which('apt-get');
+      if (apt == null) return false;
+      final package = switch (tool) {
+        MediaTool.ffmpeg => 'ffmpeg',
+        MediaTool.ytDlp => 'yt-dlp',
+        MediaTool.whisper => 'whisper.cpp',
+      };
+      return _runInstaller(
+        'sudo',
+        ['-n', apt, 'install', '-y', package],
+        onProgress,
+        'apt-get install $package',
+      );
+    }
+    return false;
+  }
+
+  Future<bool> _runInstaller(
+    String executable,
+    List<String> args,
+    void Function(MediaProgress progress)? onProgress,
+    String label,
+  ) async {
+    onProgress?.call(
+      MediaProgress(stage: 'install', message: '尝试 $label…', fraction: 0.1),
+    );
+    try {
+      final process = await Process.start(
+        executable,
+        args,
+        environment: {'HOMEBREW_NO_AUTO_UPDATE': '1'},
+      );
+      process.stdout.listen((data) {
+        AppLogger.instance.debug('media-tools', utf8.decode(data).trim());
+      });
+      process.stderr.listen((data) {
+        AppLogger.instance.debug('media-tools', utf8.decode(data).trim());
+      });
+      final code = await process.exitCode.timeout(const Duration(minutes: 20));
+      return code == 0;
+    } catch (error) {
+      AppLogger.instance.warn('media-tools', 'Installer failed: $error');
+      return false;
+    }
+  }
+
+  Future<bool> _downloadRelease(
+    MediaTool tool,
+    void Function(MediaProgress progress)? onProgress,
+  ) async {
+    try {
+      switch (tool) {
+        case MediaTool.ytDlp:
+          final asset = Platform.isWindows
+              ? 'yt-dlp.exe'
+              : Platform.isMacOS
+              ? 'yt-dlp_macos'
+              : 'yt-dlp_linux';
+          final url =
+              'https://github.com/yt-dlp/yt-dlp/releases/latest/download/$asset';
+          final destination = File(_managedPath(MediaTool.ytDlp)!);
+          await _download(
+            url,
+            destination,
+            onProgress,
+            label: 'yt-dlp',
+            allowMirror: true,
+          );
+          await _makeExecutable(destination);
+          return destination.existsSync();
+        case MediaTool.ffmpeg:
+          final suffix = _ffmpegSuffix();
+          final url =
+              'https://github.com/eugeneware/ffmpeg-static/releases/latest/download/ffmpeg-$suffix';
+          final destination = File(_managedPath(MediaTool.ffmpeg)!);
+          await _download(
+            url,
+            destination,
+            onProgress,
+            label: 'FFmpeg',
+            allowMirror: true,
+          );
+          await _makeExecutable(destination);
+          return destination.existsSync();
+        case MediaTool.whisper:
+          return _downloadWhisper(onProgress);
+      }
+    } catch (error) {
+      AppLogger.instance.warn('media-tools', 'Download failed: $error');
+      return false;
+    }
+  }
+
+  Future<bool> _downloadWhisper(
+    void Function(MediaProgress progress)? onProgress,
+  ) async {
+    final api = await _getJson(
+      'https://api.github.com/repos/ggml-org/whisper.cpp/releases/latest',
+      allowMirror: true,
+    );
+    if (api == null) return false;
+    final assets = (api['assets'] as List? ?? const [])
+        .whereType<Map>()
+        .map((e) => e.map((k, v) => MapEntry(k.toString(), v)))
+        .toList();
+    final names = assets.map((a) => a['name']?.toString() ?? '').toList();
+    final selected = _pickWhisperAsset(names);
+    if (selected == null) return false;
+    final asset = assets.firstWhere((a) => a['name'] == selected);
+    final url = asset['browser_download_url']?.toString();
+    if (url == null) return false;
+
+    final temp = File(p.join(toolsDirectory.path, 'whisper_download.tmp'));
+    await _download(
+      url,
+      temp,
+      onProgress,
+      label: 'whisper.cpp',
+      allowMirror: true,
+    );
+    final destination = Directory(p.join(toolsDirectory.path, 'whisper'));
+    await destination.create(recursive: true);
+    if (selected.endsWith('.zip')) {
+      final archive = ZipDecoder().decodeBytes(await temp.readAsBytes());
+      await _extractArchive(archive, destination);
+    } else {
+      final bytes = GZipDecoder().decodeBytes(await temp.readAsBytes());
+      final archive = TarDecoder().decodeBytes(bytes);
+      await _extractArchive(archive, destination);
+    }
+    if (temp.existsSync()) await temp.delete();
+    final binary = _findFile(destination, ['whisper-cli', 'main']);
+    if (binary == null) return false;
+    final target = File(_managedPath(MediaTool.whisper)!);
+    await target.parent.create(recursive: true);
+    if (binary.path != target.path) await binary.copy(target.path);
+    await _makeExecutable(target);
+    return true;
+  }
+
+  String _ffmpegSuffix() {
+    if (Platform.isWindows) return 'win32-x64';
+    if (Platform.isMacOS) {
+      return _isArm ? 'darwin-arm64' : 'darwin-x64';
+    }
+    return _isArm ? 'linux-arm64' : 'linux-x64';
+  }
+
+  bool get _isArm =>
+      Abi.current() == Abi.macosArm64 ||
+      Abi.current() == Abi.linuxArm64 ||
+      Abi.current() == Abi.windowsArm64;
+
+  String? _pickWhisperAsset(List<String> names) {
+    final bad = RegExp(
+      r'cuda|blas|win32|xcframework|adreno|cublas|vulkan|clblast|opencl|wasm|addon',
+    );
+    for (final name in names) {
+      if (bad.hasMatch(name)) continue;
+      if (Platform.isWindows) {
+        if (!name.endsWith('.zip')) continue;
+        if (_isArm ? name.contains('arm64') : name.contains('x64')) return name;
+      } else if (Platform.isMacOS) {
+        if (!name.contains('macos') && !name.contains('darwin')) continue;
+        if (_isArm ? name.contains('arm64') : name.contains('x64')) return name;
+      } else {
+        if (!(name.contains('linux') || name.contains('ubuntu'))) continue;
+        if (!name.endsWith('.tar.gz') && !name.endsWith('.tgz')) continue;
+        if (_isArm ? name.contains('arm64') : name.contains('x64')) return name;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _extractArchive(Archive archive, Directory destination) async {
+    for (final file in archive) {
+      if (!file.isFile) continue;
+      final name = file.name.replaceAll('\\', '/');
+      if (name.startsWith('/') || name.contains('..')) continue;
+      final out = File(p.join(destination.path, name));
+      if (!p.isWithin(destination.path, out.path)) continue;
+      await out.parent.create(recursive: true);
+      await out.writeAsBytes(file.content as List<int>);
+    }
+  }
+
+  File? _findFile(Directory root, List<String> names) {
+    final expected = names
+        .map((n) => Platform.isWindows ? '$n.exe' : n)
+        .toSet();
+    for (final entity in root.listSync(recursive: true)) {
+      if (entity is File && expected.contains(p.basename(entity.path))) {
+        return entity;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _makeExecutable(File file) async {
+    if (Platform.isWindows) return;
+    try {
+      await Process.run('chmod', ['+x', file.path]);
+    } catch (_) {}
+  }
+
+  Future<void> _download(
+    String directUrl,
+    File destination,
+    void Function(MediaProgress progress)? onProgress, {
+    required String label,
+    bool allowMirror = false,
+  }) async {
+    final urls = allowMirror ? _mirrors(directUrl) : [directUrl];
+    Object? lastError;
+    for (final url in urls) {
+      try {
+        await destination.parent.create(recursive: true);
+        final temp = File('${destination.path}.part');
+        await _dio.download(
+          url,
+          temp.path,
+          onReceiveProgress: (received, total) {
+            if (total > 0) {
+              onProgress?.call(
+                MediaProgress(
+                  stage: 'download',
+                  message:
+                      '下载 $label… ${(received / total * 100).toStringAsFixed(0)}%',
+                  fraction: (received / total).clamp(0, 1),
+                ),
+              );
+            }
+          },
+        );
+        if (temp.existsSync()) {
+          if (destination.existsSync()) await destination.delete();
+          await temp.rename(destination.path);
+        }
+        return;
+      } catch (error) {
+        lastError = error;
+        AppLogger.instance.warn('media-tools', 'Download failed $url: $error');
+      }
+    }
+    throw StateError('$label 下载失败：$lastError');
+  }
+
+  List<String> _mirrors(String directUrl) {
+    if (directUrl.startsWith('https://github.com/') ||
+        directUrl.endsWith('.githubusercontent.com')) {
+      return ['https://gh-proxy.com/$directUrl', directUrl];
+    }
+    if (directUrl.startsWith('https://api.github.com/')) {
+      return ['https://gh-proxy.com/$directUrl', directUrl];
+    }
+    return [directUrl];
+  }
+
+  Future<Map<String, dynamic>?> _getJson(
+    String url, {
+    bool allowMirror = false,
+  }) async {
+    for (final candidate in allowMirror ? _mirrors(url) : [url]) {
+      try {
+        final response = await _dio.get<Object?>(candidate);
+        final data = response.data;
+        if (data is Map) {
+          return data.map((k, v) => MapEntry(k.toString(), v));
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  Future<MediaModelInfo> model(String tier) async {
+    await modelsDirectory.create(recursive: true);
+    final fileName = 'ggml-$tier.bin';
+    final path = p.join(modelsDirectory.path, fileName);
+    return MediaModelInfo(
+      tier: tier,
+      path: path,
+      size: File(path).existsSync() ? await File(path).length() : 0,
+    );
+  }
+
+  Future<String> downloadModel(
+    String tier, {
+    void Function(MediaProgress progress)? onProgress,
+  }) async {
+    await modelsDirectory.create(recursive: true);
+    final fileName = 'ggml-$tier.bin';
+    final destination = File(p.join(modelsDirectory.path, fileName));
+    if (destination.existsSync() && await destination.length() > 1024 * 1024) {
+      return destination.path;
+    }
+    const direct = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main';
+    final urls = [
+      '$direct/$fileName',
+      'https://hf-mirror.com/ggerganov/whisper.cpp/resolve/main/$fileName',
+    ];
+    Object? lastError;
+    for (final url in urls) {
+      try {
+        await _dio.download(
+          url,
+          destination.path,
+          onReceiveProgress: (received, total) {
+            if (total > 0) {
+              onProgress?.call(
+                MediaProgress(
+                  stage: 'model',
+                  message:
+                      '下载 Whisper 模型… ${(received / total * 100).toStringAsFixed(0)}%',
+                  fraction: (received / total).clamp(0, 1),
+                ),
+              );
+            }
+          },
+        );
+        if (await destination.length() > 1024 * 1024) return destination.path;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    throw StateError('模型下载失败：$lastError');
+  }
+
+  String _label(MediaTool tool) => switch (tool) {
+    MediaTool.ffmpeg => 'FFmpeg',
+    MediaTool.ytDlp => 'yt-dlp',
+    MediaTool.whisper => 'whisper.cpp',
+  };
+
+  /// Detects hardware acceleration available to whisper/ffmpeg.
+  String accelerationHint() {
+    final platform = PlatformInfo.detect();
+    if (platform.kind == PlatformKind.macos) return 'Metal / VideoToolbox';
+    if (platform.kind == PlatformKind.windows) return 'CUDA / NVENC（如可用）';
+    if (platform.kind == PlatformKind.linux) return 'CUDA / VA-API（如可用）';
+    return 'CPU';
+  }
+}

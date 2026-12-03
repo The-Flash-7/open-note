@@ -1,18 +1,30 @@
 [project]
 name = "open-note-mcp"
-version = "0.3.2"
-description = "OpenNote MCP Server - Model Context Protocol 服务"
+version = "0.4.0"
+description = "OpenNote MCP server — notes, tasks, memory and automations for MCP clients"
 readme = "README.md"
-license = {text = "MIT OR Apache-2.0"}
+license = "MIT OR Apache-2.0"
 requires-python = ">=3.10"
-authors = [
-    {name = "litongshuai", email = "litongshuai.leader@qq.com"}
+authors = [{name = "litongshuai", email = "litongshuai.leader@qq.com"}]
+keywords = ["opennote", "notes", "mcp", "model-context-protocol", "agent", "sqlite"]
+dependencies = ["open-note-core>=0.4.0", "mcp>=1.0.0,<2"]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Intended Audience :: End Users/Desktop",
+  "Environment :: Console",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
 ]
-urls = {Homepage = "https://github.com/The-Flash-7/open-note"}
-dependencies = [
-    "open-note-core>=0.3.2",
-    "mcp>=1.0.0",
-]
+[project.urls]
+Homepage = "https://github.com/The-Flash-7/open-note"
+Source = "https://github.com/The-Flash-7/open-note"
+Changelog = "https://github.com/The-Flash-7/open-note/blob/main/packages/CHANGELOG.md"
 
 [project.scripts]
 open-note-mcp = "open_note_mcp.mcp_server:main"

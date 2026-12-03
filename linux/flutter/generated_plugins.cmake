@@ -3,10 +3,12 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
-  clipboard_watcher
   desktop_drop
-  hotkey_manager_linux
+  desktop_multi_window
+  file_selector_linux
+  record_linux
   screen_retriever_linux
+  tray_manager
   url_launcher_linux
   window_manager
 )

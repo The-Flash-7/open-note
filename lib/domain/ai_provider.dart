@@ -1,0 +1,477 @@
+// Copyright (c) 2026 litongshuai
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+import '../core/json.dart';
+
+enum AiProtocol { openaiCompatible, anthropic, ollama }
+
+class AiModelInfo {
+  const AiModelInfo({
+    required this.id,
+    this.name,
+    this.contextWindow,
+    this.maxOutputTokens = 8192,
+    this.supportsTools = true,
+    this.supportsVision = false,
+    this.supportsReasoning = false,
+    this.inputPricePerMillion,
+    this.outputPricePerMillion,
+  });
+
+  final String id;
+  final String? name;
+
+  /// The window the provider published, when it publishes one. `/models`
+  /// endpoints usually do not, so this is null more often than not; the
+  /// settings default the number the user sees.
+  final int? contextWindow;
+  final int maxOutputTokens;
+  final bool supportsTools;
+  final bool supportsVision;
+  final bool supportsReasoning;
+  final double? inputPricePerMillion;
+  final double? outputPricePerMillion;
+
+  String get label => name ?? id;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    if (name != null) 'name': name,
+    if (contextWindow != null) 'contextWindow': contextWindow,
+    'maxOutputTokens': maxOutputTokens,
+    'supportsTools': supportsTools,
+    'supportsVision': supportsVision,
+    'supportsReasoning': supportsReasoning,
+    if (inputPricePerMillion != null)
+      'inputPricePerMillion': inputPricePerMillion,
+    if (outputPricePerMillion != null)
+      'outputPricePerMillion': outputPricePerMillion,
+  };
+
+  factory AiModelInfo.fromJson(Map<String, Object?> json) => AiModelInfo(
+    id: (json['id'] ?? '').toString(),
+    name: json['name'] as String?,
+    contextWindow: Json.asInt(json['contextWindow']),
+    maxOutputTokens: Json.asInt(json['maxOutputTokens']) ?? 8192,
+    supportsTools: Json.asBool(json['supportsTools'], fallback: true),
+    supportsVision: Json.asBool(json['supportsVision']),
+    supportsReasoning: Json.asBool(json['supportsReasoning']),
+    inputPricePerMillion: Json.asDouble(json['inputPricePerMillion']),
+    outputPricePerMillion: Json.asDouble(json['outputPricePerMillion']),
+  );
+}
+
+class AiProviderConfig {
+  const AiProviderConfig({
+    required this.id,
+    required this.name,
+    required this.protocol,
+    required this.baseUrl,
+    this.apiKey = '',
+    this.defaultModel = '',
+    this.fastModel,
+    this.models = const [],
+    this.headers = const {},
+    this.enabled = true,
+    this.contextWindow,
+    this.maxOutputTokens = 8192,
+    this.supportsTools = true,
+    this.supportsStreaming = true,
+    this.supportsReasoningContent = false,
+    this.supportsStreamUsage = true,
+    this.embeddingModel,
+    this.extra = const {},
+  });
+
+  final String id;
+  final String name;
+  final AiProtocol protocol;
+  final String baseUrl;
+  final String apiKey;
+  final String defaultModel;
+  final String? fastModel;
+  final List<AiModelInfo> models;
+  final Map<String, String> headers;
+  final bool enabled;
+  final int? contextWindow;
+  final int maxOutputTokens;
+  final bool supportsTools;
+  final bool supportsStreaming;
+  final bool supportsReasoningContent;
+  final bool supportsStreamUsage;
+  final String? embeddingModel;
+  final Map<String, Object?> extra;
+
+  bool get isConfigured =>
+      baseUrl.trim().isNotEmpty &&
+      defaultModel.trim().isNotEmpty &&
+      (protocol == AiProtocol.ollama || apiKey.trim().isNotEmpty);
+
+  AiModelInfo? modelInfo(String? modelId) {
+    final id = modelId ?? defaultModel;
+    for (final model in models) {
+      if (model.id == id) return model;
+    }
+    return null;
+  }
+
+  /// The window the app budgets against.
+  ///
+  /// A value the user typed in the provider settings always wins; then a model
+  /// the provider declared; then a guess from the model name (a custom endpoint
+  /// never declares anything, so falling straight to 128k made a 1M model look
+  /// almost full).
+  int get effectiveContextWindow {
+    if (contextWindow != null) return contextWindow!;
+    final declared = modelInfo(defaultModel)?.contextWindow;
+    final guessed = ModelContextWindows.guess(defaultModel);
+    // Model rows saved before the app knew that `/models` rarely publishes a
+    // window carry the old 128k default. A name that clearly states a bigger
+    // window ("DeepSeek-V4.1-Flash") wins over that legacy value; a real
+    // declaration always wins over the guess.
+    if (declared != null && declared != legacyContextWindow) return declared;
+    if (guessed != null && (declared == null || guessed > declared)) {
+      return guessed;
+    }
+    return declared ?? guessed ?? fallbackContextWindow;
+  }
+
+  static const int fallbackContextWindow = 128000;
+
+  /// The default rows written before the window became optional carry.
+  static const int legacyContextWindow = 128000;
+
+  /// The output budget a specific model can actually use.
+  ///
+  /// Structured tasks (compaction, memory curation) must pass this instead of a
+  /// small hard-coded number: on a reasoning model the reasoning tokens are
+  /// billed against the same budget, so a forced tool call gets truncated
+  /// mid-JSON and the caller silently falls back to a lossy heuristic.
+  int maxOutputFor(String model) {
+    final declared = modelInfo(model)?.maxOutputTokens;
+    if (declared == null || declared <= 0) return maxOutputTokens;
+    return declared;
+  }
+
+  int get effectiveMaxOutput => maxOutputFor(defaultModel);
+
+  String get chatCompletionsUrl {
+    final base = baseUrl.endsWith('/')
+        ? baseUrl.substring(0, baseUrl.length - 1)
+        : baseUrl;
+    if (protocol == AiProtocol.anthropic) {
+      if (base.endsWith('/v1')) return '$base/messages';
+      return '$base/v1/messages';
+    }
+    if (base.endsWith('/chat/completions')) return base;
+    if (base.endsWith('/v1')) return '$base/chat/completions';
+    return '$base/v1/chat/completions';
+  }
+
+  AiProviderConfig copyWith({
+    String? id,
+    String? name,
+    AiProtocol? protocol,
+    String? baseUrl,
+    String? apiKey,
+    String? defaultModel,
+    Object? fastModel = _unset,
+    List<AiModelInfo>? models,
+    Map<String, String>? headers,
+    bool? enabled,
+    Object? contextWindow = _unset,
+    int? maxOutputTokens,
+    bool? supportsTools,
+    bool? supportsStreaming,
+    bool? supportsReasoningContent,
+    bool? supportsStreamUsage,
+    Object? embeddingModel = _unset,
+    Map<String, Object?>? extra,
+  }) {
+    return AiProviderConfig(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      protocol: protocol ?? this.protocol,
+      baseUrl: baseUrl ?? this.baseUrl,
+      apiKey: apiKey ?? this.apiKey,
+      defaultModel: defaultModel ?? this.defaultModel,
+      fastModel: fastModel == _unset ? this.fastModel : fastModel as String?,
+      models: models ?? this.models,
+      headers: headers ?? this.headers,
+      enabled: enabled ?? this.enabled,
+      contextWindow: contextWindow == _unset
+          ? this.contextWindow
+          : contextWindow as int?,
+      maxOutputTokens: maxOutputTokens ?? this.maxOutputTokens,
+      supportsTools: supportsTools ?? this.supportsTools,
+      supportsStreaming: supportsStreaming ?? this.supportsStreaming,
+      supportsReasoningContent:
+          supportsReasoningContent ?? this.supportsReasoningContent,
+      supportsStreamUsage: supportsStreamUsage ?? this.supportsStreamUsage,
+      embeddingModel: embeddingModel == _unset
+          ? this.embeddingModel
+          : embeddingModel as String?,
+      extra: extra ?? this.extra,
+    );
+  }
+
+  Map<String, Object?> toJson({bool includeApiKey = false}) => {
+    'id': id,
+    'name': name,
+    'protocol': protocol.name,
+    'baseUrl': baseUrl,
+    if (includeApiKey) 'apiKey': apiKey,
+    'defaultModel': defaultModel,
+    if (fastModel != null) 'fastModel': fastModel,
+    'models': models.map((m) => m.toJson()).toList(),
+    'headers': headers,
+    'enabled': enabled,
+    if (contextWindow != null) 'contextWindow': contextWindow,
+    'maxOutputTokens': maxOutputTokens,
+    'supportsTools': supportsTools,
+    'supportsStreaming': supportsStreaming,
+    'supportsReasoningContent': supportsReasoningContent,
+    'supportsStreamUsage': supportsStreamUsage,
+    if (embeddingModel != null) 'embeddingModel': embeddingModel,
+    if (extra.isNotEmpty) 'extra': extra,
+  };
+
+  factory AiProviderConfig.fromJson(Map<String, Object?> json) =>
+      AiProviderConfig(
+        id: (json['id'] ?? '').toString(),
+        name: (json['name'] ?? '').toString(),
+        protocol: AiProtocol.values.firstWhere(
+          (p) => p.name == json['protocol'],
+          orElse: () => AiProtocol.openaiCompatible,
+        ),
+        baseUrl: (json['baseUrl'] ?? '').toString(),
+        apiKey: (json['apiKey'] ?? '').toString(),
+        defaultModel: (json['defaultModel'] ?? '').toString(),
+        fastModel: json['fastModel'] as String?,
+        models: Json.asList(json['models'])
+            .whereType<Map>()
+            .map((e) => AiModelInfo.fromJson(Json.asMap(e)))
+            .toList(),
+        headers: Json.asMap(
+          json['headers'],
+        ).map((k, v) => MapEntry(k.toString(), v.toString())),
+        enabled: Json.asBool(json['enabled'], fallback: true),
+        contextWindow: Json.asInt(json['contextWindow']),
+        maxOutputTokens: Json.asInt(json['maxOutputTokens']) ?? 8192,
+        supportsTools: Json.asBool(json['supportsTools'], fallback: true),
+        supportsStreaming: Json.asBool(
+          json['supportsStreaming'],
+          fallback: true,
+        ),
+        supportsReasoningContent: Json.asBool(json['supportsReasoningContent']),
+        supportsStreamUsage: Json.asBool(
+          json['supportsStreamUsage'],
+          fallback: true,
+        ),
+        embeddingModel: json['embeddingModel'] as String?,
+        extra: Json.asMap(json['extra']),
+      );
+}
+
+class AiProviderPresets {
+  AiProviderPresets._();
+
+  static AiProviderConfig deepSeek() => const AiProviderConfig(
+    id: 'deepseek',
+    name: 'DeepSeek',
+    protocol: AiProtocol.openaiCompatible,
+    baseUrl: 'https://api.deepseek.com',
+    defaultModel: 'deepseek-chat',
+    fastModel: 'deepseek-chat',
+    supportsReasoningContent: true,
+    models: [
+      AiModelInfo(
+        id: 'deepseek-chat',
+        name: 'DeepSeek V3.2',
+        contextWindow: 128000,
+        maxOutputTokens: 8192,
+        supportsTools: true,
+      ),
+      AiModelInfo(
+        id: 'deepseek-reasoner',
+        name: 'DeepSeek Reasoner',
+        contextWindow: 128000,
+        maxOutputTokens: 32768,
+        supportsTools: true,
+        supportsReasoning: true,
+      ),
+    ],
+  );
+
+  static AiProviderConfig openAi() => const AiProviderConfig(
+    id: 'openai',
+    name: 'OpenAI',
+    protocol: AiProtocol.openaiCompatible,
+    baseUrl: 'https://api.openai.com',
+    defaultModel: 'gpt-5.1',
+    fastModel: 'gpt-5-mini',
+    models: [
+      AiModelInfo(
+        id: 'gpt-5.1',
+        name: 'GPT-5.1',
+        contextWindow: 400000,
+        maxOutputTokens: 128000,
+        supportsVision: true,
+        supportsReasoning: true,
+      ),
+      AiModelInfo(
+        id: 'gpt-5-mini',
+        name: 'GPT-5 mini',
+        contextWindow: 400000,
+        maxOutputTokens: 65536,
+        supportsVision: true,
+        supportsReasoning: true,
+      ),
+    ],
+  );
+
+  static AiProviderConfig anthropic() => const AiProviderConfig(
+    id: 'anthropic',
+    name: 'Anthropic',
+    protocol: AiProtocol.anthropic,
+    baseUrl: 'https://api.anthropic.com',
+    defaultModel: 'claude-sonnet-4-5',
+    fastModel: 'claude-haiku-4-5',
+    models: [
+      AiModelInfo(
+        id: 'claude-sonnet-4-5',
+        name: 'Claude Sonnet 4.5',
+        contextWindow: 200000,
+        maxOutputTokens: 64000,
+        supportsVision: true,
+        supportsReasoning: true,
+      ),
+      AiModelInfo(
+        id: 'claude-haiku-4-5',
+        name: 'Claude Haiku 4.5',
+        contextWindow: 200000,
+        maxOutputTokens: 32000,
+        supportsVision: true,
+        supportsReasoning: true,
+      ),
+    ],
+  );
+
+  static AiProviderConfig ollama() => const AiProviderConfig(
+    id: 'ollama',
+    name: 'Ollama（本地）',
+    protocol: AiProtocol.ollama,
+    baseUrl: 'http://127.0.0.1:11434',
+    defaultModel: 'qwen3:8b',
+    models: [
+      AiModelInfo(
+        id: 'qwen3:8b',
+        name: 'Qwen3 8B',
+        contextWindow: 32768,
+        maxOutputTokens: 8192,
+        supportsTools: true,
+      ),
+      AiModelInfo(
+        id: 'llama3.1:8b',
+        name: 'Llama 3.1 8B',
+        contextWindow: 131072,
+        maxOutputTokens: 8192,
+        supportsTools: true,
+      ),
+    ],
+  );
+
+  static AiProviderConfig openAiCompatible() => const AiProviderConfig(
+    id: 'custom',
+    name: '自定义（OpenAI 兼容）',
+    protocol: AiProtocol.openaiCompatible,
+    baseUrl: 'https://api.example.com',
+    defaultModel: '',
+    models: [],
+  );
+
+  static List<AiProviderConfig> all() => [
+    deepSeek(),
+    openAi(),
+    anthropic(),
+    ollama(),
+    openAiCompatible(),
+  ];
+}
+
+/// Context sizes for the models people commonly point the app at.
+///
+/// Only used when neither the user nor the provider said anything; it is a
+/// best-effort prefix match, and the provider settings always override it.
+abstract final class ModelContextWindows {
+  static const List<(String, int)> _rules = [
+    ('deepseek-v4', 1000000),
+    ('deepseek-flash', 1000000),
+    ('deepseek-v3.2', 128000),
+    ('deepseek-v3', 128000),
+    ('deepseek-chat', 128000),
+    ('deepseek-reasoner', 128000),
+    ('deepseek', 128000),
+    ('gpt-5', 400000),
+    ('gpt-4.1', 1047576),
+    ('gpt-4o', 128000),
+    ('gpt-4', 128000),
+    ('claude', 200000),
+    ('gemini', 1048576),
+    ('kimi', 256000),
+    ('moonshot', 256000),
+    ('qwen', 131072),
+    ('llama', 131072),
+    ('mistral', 131072),
+    ('glm', 128000),
+  ];
+
+  /// Best-effort window for a model id, or null when nothing is recognised.
+  static int? guess(String? modelId) {
+    final id = (modelId ?? '').trim().toLowerCase();
+    if (id.isEmpty) return null;
+    if (id.startsWith('o3') || id.startsWith('o4')) return 200000;
+    for (final (prefix, window) in _rules) {
+      if (id.contains(prefix)) return window;
+    }
+    return null;
+  }
+
+  /// Parses what the user typed into the provider settings.
+  ///
+  /// Accepts plain token counts and the shorthand people actually write:
+  /// `1m`, `128k`, `200_000`, `400,000`.
+  static int? parse(String? raw) {
+    final text = (raw ?? '').trim().toLowerCase().replaceAll(
+      RegExp(r'[_\s,]'),
+      '',
+    );
+    if (text.isEmpty) return null;
+    final match = RegExp(r'^(\d+(?:\.\d+)?)([km])?$').firstMatch(text);
+    if (match == null) return null;
+    final value = double.tryParse(match.group(1) ?? '');
+    if (value == null || value <= 0) return null;
+    final unit = match.group(2);
+    final tokens = unit == 'm'
+        ? value * 1000000
+        : unit == 'k'
+        ? value * 1000
+        : value;
+    return tokens.round();
+  }
+
+  /// Short label for settings copy: 1M, 400k, 128k.
+  static String label(int tokens) {
+    if (tokens >= 1000000 && tokens % 100000 == 0) {
+      final value = tokens / 1000000;
+      return '${value == value.roundToDouble() ? value.round() : value.toStringAsFixed(1)}M';
+    }
+    if (tokens >= 1000) {
+      final value = tokens / 1000;
+      return '${value == value.roundToDouble() ? value.round() : value.toStringAsFixed(1)}k';
+    }
+    return '$tokens';
+  }
+}
+
+const _unset = Object();

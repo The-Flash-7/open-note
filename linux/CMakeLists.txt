@@ -4,7 +4,7 @@ project(runner LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
-set(BINARY_NAME "OpenNote")
+set(BINARY_NAME "open_note")
 # The unique GTK application identifier for this application. See:
 # https://wiki.gnome.org/HowDoI/ChooseApplicationID
 set(APPLICATION_ID "net.zsdn.opennote")
@@ -41,7 +41,7 @@ endif()
 # of modifying this function.
 function(APPLY_STANDARD_SETTINGS TARGET)
   target_compile_features(${TARGET} PUBLIC cxx_std_14)
-  target_compile_options(${TARGET} PRIVATE -Wall)
+  target_compile_options(${TARGET} PRIVATE -Wall -Werror)
   target_compile_options(${TARGET} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:-O3>")
   target_compile_definitions(${TARGET} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:NDEBUG>")
 endfunction()
@@ -124,27 +124,5 @@ install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
 # Install the AOT library on non-Debug builds only.
 if(NOT CMAKE_BUILD_TYPE MATCHES "Debug")
   install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
-    COMPONENT Runtime)
-endif()
-
-# Install the application icon and desktop file
-set(LINUX_ICON_PATH "${CMAKE_SOURCE_DIR}/runner/app_icon.png")
-set(LINUX_DESKTOP_FILE "${CMAKE_SOURCE_DIR}/runner/OpenNote.desktop")
-
-# Install icon to the app's data directory
-install(FILES "${LINUX_ICON_PATH}"
-  DESTINATION "${CMAKE_INSTALL_PREFIX}/data"
-  COMPONENT Runtime)
-
-# Install .desktop file and icon to system locations for desktop integration
-# Only install to system directories in non-Debug builds
-if(NOT CMAKE_BUILD_TYPE MATCHES "Debug")
-  install(FILES "${LINUX_ICON_PATH}"
-    DESTINATION "${CMAKE_INSTALL_PREFIX}/share/icons/hicolor/apps"
-    RENAME "OpenNote.png"
-    COMPONENT Runtime)
-
-  install(FILES "${LINUX_DESKTOP_FILE}"
-    DESTINATION "${CMAKE_INSTALL_PREFIX}/share/applications"
     COMPONENT Runtime)
 endif()

@@ -92,9 +92,9 @@ BEGIN
             VALUE "CompanyName", "net.zsdn" "\0"
             VALUE "FileDescription", "OpenNote" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "OpenNote" "\0"
+            VALUE "InternalName", "open_note" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 net.zsdn. All rights reserved." "\0"
-            VALUE "OriginalFilename", "OpenNote.exe" "\0"
+            VALUE "OriginalFilename", "open_note.exe" "\0"
             VALUE "ProductName", "OpenNote" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END

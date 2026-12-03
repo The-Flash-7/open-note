@@ -1,446 +1,940 @@
-// lib/services/media/media_import_service.dart
+// Copyright (c) 2026 litongshuai
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:uuid/uuid.dart';
+import 'package:path/path.dart' as p;
 
-import 'media_tool_service.dart';
-import 'transcript_formatter.dart';
-import 'transcript_parser.dart';
-import 'whisper_model_service.dart';
-import 'whisper_runner.dart';
-import 'wav_duration.dart';
+import '../../ai/ai_client.dart';
+import '../../ai/models.dart';
+import '../../core/cancellation.dart';
+import '../../core/event_bus.dart';
+import '../../core/logger.dart';
+import '../../core/text_tools.dart';
+import '../../domain/app_settings.dart';
+import '../../domain/note.dart';
+import '../../domain/transcription_language.dart';
+import '../../services/attachment_store.dart';
+import '../../services/note_service.dart';
+import '../../services/web_service.dart';
+import 'media_note_formatter.dart';
+import 'media_tool_manager.dart';
 
-enum MediaImportPhase { acquiring, extractingAudio, transcribing, formatting }
+class MediaProbe {
+  const MediaProbe({
+    required this.url,
+    required this.title,
+    this.duration,
+    this.uploader,
+    this.thumbnail,
+    this.extractor,
+    this.webpageUrl,
+    this.isAudioOnly = false,
+  });
 
-class MediaImportException implements Exception {
-  static const String cancelledMessage = '已取消';
-
-  final String message;
-  final String? detail;
-
-  const MediaImportException(this.message, [this.detail]);
-
-  @override
-  String toString() => detail == null ? message : '$message\n$detail';
+  final String url;
+  final String title;
+  final Duration? duration;
+  final String? uploader;
+  final String? thumbnail;
+  final String? extractor;
+  final String? webpageUrl;
+  final bool isAudioOnly;
 }
 
-class MediaImportRequest {
-  final String? url;
-  final File? localFile;
-  final WhisperModelTier tier;
-  final String language;
-  final bool deleteSourceAfter;
-
-  const MediaImportRequest({
-    this.url,
-    this.localFile,
-    required this.tier,
-    this.language = 'auto',
-    this.deleteSourceAfter = true,
+class TranscriptSegment {
+  const TranscriptSegment({
+    required this.startMs,
+    required this.endMs,
+    required this.text,
   });
+
+  final int startMs;
+  final int endMs;
+  final String text;
+}
+
+class Transcript {
+  const Transcript({
+    required this.segments,
+    required this.text,
+    this.durationMs,
+  });
+
+  final List<TranscriptSegment> segments;
+  final String text;
+  final int? durationMs;
 }
 
 class MediaImportResult {
-  final String markdown;
-  final String title;
-  final String? sourceUrl;
-  final bool formattedByAI;
-
   const MediaImportResult({
-    required this.markdown,
+    required this.noteId,
     required this.title,
-    this.sourceUrl,
-    required this.formattedByAI,
+    required this.transcript,
+    this.audioPath,
+    this.duration,
   });
+
+  final String noteId;
+  final String title;
+  final Transcript transcript;
+  final String? audioPath;
+  final Duration? duration;
 }
 
 class MediaImportService {
-  final MediaToolService toolService;
-  final WhisperModelService modelService;
-  final WhisperRunner whisperRunner;
-  final TranscriptFormatter? formatter;
-  final Future<String> Function() resolveBaseDir;
-
-  /// 运行层 GPU 决策注入点（provider 注入：开关∧能力∧黑名单）；
-  /// null 时不禁 GPU（首启无 -ng，Metal 失败仍有 -ng 重试兜底）。
-  final Future<bool> Function()? resolveNoGpu;
-
-  /// Metal 崩溃→CPU 重试成功回调（provider 用于写 mac:版本 黑名单）。
-  final void Function()? onGpuFallback;
-
-  final List<Process> _active = [];
-  bool _cancelled = false;
-
   MediaImportService({
-    MediaToolService? toolService,
-    WhisperModelService? modelService,
-    WhisperRunner? whisperRunner,
-    this.formatter,
-    Future<String> Function()? resolveBaseDir,
-    this.resolveNoGpu,
-    this.onGpuFallback,
-  }) : toolService = toolService ?? MediaToolService(),
-       modelService = modelService ?? WhisperModelService(),
-       whisperRunner = whisperRunner ?? WhisperRunner(),
-       resolveBaseDir = resolveBaseDir ?? _defaultBaseDir;
+    required this.rootDirectory,
+    required this.tools,
+    required this.settings,
+    required this.noteService,
+    required this.attachmentStore,
+    required this.events,
+    required this.aiClient,
+    required this.web,
+  });
 
-  static Future<String> _defaultBaseDir() async =>
-      (await getApplicationSupportDirectory()).path;
+  final Directory rootDirectory;
+  final MediaToolManager tools;
+  final AppSettings Function() settings;
+  final NoteService noteService;
+  final AttachmentStore attachmentStore;
+  final EventBus events;
+  final AiClient? Function() aiClient;
+  final WebService web;
 
-  void cancel() {
-    _cancelled = true;
-    for (final p in List<Process>.from(_active)) {
-      p.kill();
-    }
-    _active.clear();
-  }
+  Process? _activeProcess;
 
-  void _ensureAlive() {
-    if (_cancelled) {
-      throw const MediaImportException(MediaImportException.cancelledMessage);
-    }
-  }
-
-  static String deriveTitleFromMedia(String mediaPath) {
-    final name = mediaPath.split(Platform.pathSeparator).last;
-    final dot = name.lastIndexOf('.');
-    final base = dot > 0 ? name.substring(0, dot) : name;
-    final t = base.trim();
-    return t.isEmpty ? '视频笔记' : t;
-  }
-
-  static int? parseFfmpegDurationSec(String stderr) {
-    final m = RegExp(r'Duration:\s*(\d+):(\d+):(\d+)\.\d+').firstMatch(stderr);
-    if (m == null) return null;
-    return int.parse(m.group(1)!) * 3600 +
-        int.parse(m.group(2)!) * 60 +
-        int.parse(m.group(3)!);
-  }
-
-  static double? parseFfmpegTimeSec(String chunk) {
-    double? latest;
-    final re = RegExp(r'time=(\d+):(\d+):(\d+)\.(\d+)');
-    for (final m in re.allMatches(chunk)) {
-      latest =
-          int.parse(m.group(1)!) * 3600 +
-          int.parse(m.group(2)!) * 60 +
-          int.parse(m.group(3)!) +
-          int.parse(m.group(4)!) / 100.0;
-    }
-    return latest;
-  }
-
-  Future<MediaImportResult> run(
-    MediaImportRequest req, {
-    required bool includeTimestamps,
-    required ContentPolishLevel polishLevel,
-    void Function(MediaImportPhase phase, double? progress)? onProgress,
-  }) async {
-    final taskId = const Uuid().v4();
-    final tmpRoot = Directory(
-      '${await resolveBaseDir()}/media_import_tmp/$taskId',
-    );
-    await tmpRoot.create(recursive: true);
-    try {
-      onProgress?.call(MediaImportPhase.acquiring, null);
-      final mediaFile = await _acquire(req, tmpRoot, (p) {
-        _ensureAlive();
-        onProgress?.call(MediaImportPhase.acquiring, p);
-      });
-      _ensureAlive();
-
-      onProgress?.call(MediaImportPhase.extractingAudio, null);
-      final wav = await _toWav(mediaFile, tmpRoot, (p) {
-        _ensureAlive();
-        onProgress?.call(MediaImportPhase.extractingAudio, p);
-      });
-      _ensureAlive();
-
-      onProgress?.call(MediaImportPhase.transcribing, 0.0);
-      final model = await modelService.localModelFile(req.tier);
-      if (model == null) {
-        throw const MediaImportException('所选模型尚未下载，请先在环境检查中下载');
-      }
-      final cli = await toolService.check(MediaToolKind.whisperCli);
-      if (!cli.ready || cli.path == null) {
-        throw const MediaImportException('whisper.cpp 未就绪，请先完成环境检查');
-      }
-      final totalMs = estimateWavDurationMs(await wav.length());
-      // 运行层 GPU 决策（Mac Metal：开关∧能力∧版本黑名单），
-      // 命中禁用时首启即带 -ng，不再先崩 Metal 再重试
-      final noGpu = (await resolveNoGpu?.call()) ?? false;
-      final transcript = await whisperRunner.transcribe(
-        whisperCliPath: cli.path!,
-        model: model,
-        wav: wav,
-        language: req.language,
-        totalDurationMs: totalMs,
-        forceNoGpu: noGpu,
-        onGpuFallback: onGpuFallback,
-        onProgress: (p) {
-          _ensureAlive();
-          onProgress?.call(MediaImportPhase.transcribing, p);
-        },
-        onStarted: _active.add,
-      );
-      _ensureAlive();
-
-      onProgress?.call(MediaImportPhase.formatting, null);
-      String markdown;
-      final hasAI = formatter != null && polishLevel != ContentPolishLevel.raw;
-      var ai = false;
-      try {
-        if (!hasAI) {
-          throw const MediaImportException('AI 未配置');
-        }
-        markdown = await formatter!.format(
-          transcript,
-          includeTimestamps: includeTimestamps,
-          level: polishLevel,
-        );
-        ai = true;
-      } catch (_) {
-        markdown = _fallbackMarkdown(
-          transcript,
-          includeTimestamps: includeTimestamps,
-        );
-      }
-      _ensureAlive();
-
-      var title = deriveTitleFromMedia(mediaFile.path);
-      if (ai) {
-        final suggested = await formatter!.suggestTitle(markdown);
-        if (suggested != null && suggested.isNotEmpty) title = suggested;
-      }
-
-      if (!req.deleteSourceAfter) {
-        final keepRoot = Directory(
-          '${await resolveBaseDir()}/media_import_media',
-        );
-        await keepRoot.create(recursive: true);
-        final dest = File(
-          '${keepRoot.path}/${DateTime.now().millisecondsSinceEpoch}_${mediaFile.uri.pathSegments.last}',
-        );
-        try {
-          await mediaFile.copy(dest.path);
-        } catch (_) {}
-      }
-
-      return MediaImportResult(
-        markdown: markdown,
-        title: title,
-        sourceUrl: req.url,
-        formattedByAI: ai,
-      );
-    } finally {
-      for (final p in List<Process>.from(_active)) {
-        p.kill();
-      }
-      _active.clear();
-      try {
-        await tmpRoot.delete(recursive: true);
-      } catch (_) {}
-    }
-  }
-
-  static String _fallbackMarkdown(
-    Transcript t, {
-    required bool includeTimestamps,
-  }) =>
-      TranscriptFormatter(_neverCall)
-          .fallbackMarkdown(t, includeTimestamps: includeTimestamps);
-
-  static Future<String> _neverCall(String p) async =>
-      throw UnsupportedError('fallback only');
-
-  /// yt-dlp 下载参数（纯函数，供直测）；[ffmpegPath] 就绪时传入，
-  /// 防未来 bv+ba 分离流需要合成。
-  static List<String> ytDlpArgs({required String url, String? ffmpegPath}) => [
+  Future<MediaProbe> probe(String url) async {
+    final ytDlp = tools.tools[MediaTool.ytDlp]?.path;
+    if (ytDlp != null) {
+      final result = await Process.run(ytDlp, [
+        '--dump-single-json',
         '--no-playlist',
-        '--newline',
-        '-f',
-        'ba/b',
-        '-o',
-        '%(title).80s [%(id)s].%(ext)s',
-        '--print',
-        'after_move:filepath',
-        if (ffmpegPath != null) ...['--ffmpeg-location', ffmpegPath],
+        '--no-warnings',
+        '--socket-timeout',
+        '20',
+        ..._cookieArgs(),
         url,
-      ];
-
-  /// 媒体文件扩展名（yt-dlp ba/b 常见输出）。
-  static const _mediaExts = {
-    'mp4', 'm4a', 'm4v', 'webm', 'mkv', 'opus', 'ogg', 'oga', 'mp3', 'wav',
-    'flv', 'aac', 'ts', 'mov', '3gp',
-  };
-
-  /// 下载结果确认：优先信任 yt-dlp `--print` 的路径（存在即用）；否则按媒体
-  /// 扩展名在工作目录兜底（取最大文件）。打印路径在中文 Windows 下可能因
-  /// yt-dlp 输出编码与解码不一致而乱码（U+FFFD），文件本体由 yt-dlp 以
-  /// Unicode 名写入不受影响。audio.wav 是应用自身产物，不参与兜底。
-  static Future<File?> resolveDownloadedFile(
-      String printedPath, Directory workDir) async {
-    final printed = File(printedPath);
-    if (await printed.exists()) return printed;
-    File? best;
-    await for (final e in workDir.list(followLinks: false)) {
-      if (e is! File) continue;
-      final name = e.uri.pathSegments.last;
-      if (name == 'audio.wav') continue;
-      final dot = name.lastIndexOf('.');
-      if (dot < 0) continue;
-      if (!_mediaExts.contains(name.substring(dot + 1).toLowerCase())) continue;
-      final len = await e.length();
-      if (best == null || len > await best.length()) best = e;
-    }
-    return best;
-  }
-
-  Future<File> _acquire(
-    MediaImportRequest req,
-    Directory workDir,
-    void Function(double) onProgress,
-  ) async {
-    if (req.localFile != null) return req.localFile!;
-    final url = req.url;
-    if (url == null || url.isEmpty) {
-      throw const MediaImportException('缺少导入来源');
-    }
-    final yt = await toolService.check(MediaToolKind.ytDlp);
-    if (!yt.ready || yt.path == null) {
-      throw const MediaImportException('yt-dlp 未安装，请先在环境检查中安装');
-    }
-    final ff = await toolService.check(MediaToolKind.ffmpeg);
-    // PyInstaller 产物在 Windows 管道下默认 GBK 输出，强制 UTF-8 避免
-    // utf8 解码残缺/丢 --print 行；须合并系统环境（PATH/SYSTEMROOT 等不可丢）
-    final env = {
-      ...Platform.environment,
-      'PYTHONUTF8': '1',
-      'PYTHONIOENCODING': 'utf-8',
-    };
-    final process = await Process.start(
-      yt.path!,
-      ytDlpArgs(url: url, ffmpegPath: ff.ready ? ff.path : null),
-      workingDirectory: workDir.path,
-      environment: env,
-    );
-    _active.add(process);
-    // allowMalformed：异常字节替换为 U+FFFD，不中断行监听
-    final decoder = const Utf8Codec(allowMalformed: true).decoder;
-    final sbErr = StringBuffer();
-    String? lastPlainLine;
-    process.stdout
-        .transform(decoder)
-        .transform(const LineSplitter())
-        .listen((line) {
-          if (line.trim().isEmpty) return;
-          final pct = RegExp(r'(\d+(?:\.\d+)?)%').firstMatch(line);
-          if (pct != null && line.contains('[download]')) {
-            onProgress(double.parse(pct.group(1)!) / 100);
-            return;
+      ]).timeout(const Duration(seconds: 45));
+      if (result.exitCode == 0) {
+        try {
+          final json = jsonDecode(result.stdout.toString());
+          if (json is Map) {
+            return MediaProbe(
+              url: url,
+              title: (json['title'] ?? '未命名视频').toString(),
+              duration: (json['duration'] as num?) == null
+                  ? null
+                  : Duration(seconds: (json['duration'] as num).round()),
+              uploader: json['uploader']?.toString(),
+              thumbnail: json['thumbnail']?.toString(),
+              extractor: json['extractor']?.toString(),
+              webpageUrl: json['webpage_url']?.toString(),
+              isAudioOnly: (json['vcodec'] == null || json['vcodec'] == 'none'),
+            );
           }
-          if (!line.startsWith('[')) lastPlainLine = line.trim();
-        });
-    process.stderr.transform(decoder).listen(sbErr.write);
-    final code = await process.exitCode;
-    _active.remove(process);
-    _ensureAlive();
-    if (code != 0 || lastPlainLine == null) {
-      throw MediaImportException('URL 媒体下载失败，站点可能不支持或网络异常', _tail(sbErr));
-    }
-    final resolved = await resolveDownloadedFile(lastPlainLine!, workDir);
-    if (resolved != null) {
-      if (resolved.path != lastPlainLine) {
-        debugPrint('[MediaImport] 打印路径不存在（疑似输出编码乱码），'
-            '目录兜底: ${resolved.path}');
+        } catch (error) {
+          AppLogger.instance.debug('media', 'yt-dlp JSON parse failed: $error');
+        }
       }
-      return resolved;
     }
-    throw MediaImportException(
-        'URL 媒体下载完成但未找到文件（yt-dlp 报告路径：$lastPlainLine）',
-        _tail(sbErr));
+    // Fallback: inspect page metadata. This cannot resolve authenticated media,
+    // but gives the wizard a usable title and a clear error later.
+    try {
+      final article = await web.extractArticle(url);
+      return MediaProbe(
+        url: url,
+        title: article.title,
+        webpageUrl: url,
+        extractor: 'web',
+      );
+    } catch (error) {
+      throw StateError('无法识别该链接：$error');
+    }
   }
 
-  Future<File> _toWav(
-    File input,
-    Directory workDir,
-    void Function(double) onProgress,
-  ) async {
-    final ff = await toolService.check(MediaToolKind.ffmpeg);
-    if (!ff.ready || ff.path == null) {
-      throw const MediaImportException('ffmpeg 未安装，请先在环境检查中安装');
+  Future<MediaImportResult> importUrl(
+    String url, {
+    String? titleOverride,
+    String formatMode = 'balanced',
+    String modelTier = 'base',
+    bool timestamps = true,
+    String? language,
+    void Function(MediaProgress progress)? onProgress,
+    CancellationToken? cancellationToken,
+  }) async {
+    cancellationToken?.throwIfCancelled();
+    final languageCode = normalizeTranscriptionLanguage(
+      language ?? settings().transcriptionLanguage,
+    );
+    await tools.ensureAll(onProgress: onProgress);
+    final ytDlp = tools.tools[MediaTool.ytDlp]?.path;
+    final ffmpeg = tools.tools[MediaTool.ffmpeg]?.path;
+    final whisper = tools.tools[MediaTool.whisper]?.path;
+    if (ytDlp == null || ffmpeg == null) {
+      throw StateError('缺少 yt-dlp 或 FFmpeg，无法导入链接');
     }
-    final wavPath = '${workDir.path}/audio.wav';
+    if (whisper == null) {
+      throw StateError('缺少 whisper.cpp，无法在本地转录');
+    }
+
+    final probe = await this.probe(url);
+    final work = await _workDirectory();
+    onProgress?.call(
+      const MediaProgress(stage: 'download', message: '正在下载音频…', fraction: 0),
+    );
+    final outputTemplate = p.join(work.path, 'source.%(ext)s');
     final args = [
+      '--no-playlist',
+      '--newline',
+      '--no-warnings',
+      '-f',
+      'bestaudio/best',
+      '-o',
+      outputTemplate,
+      '--socket-timeout',
+      '30',
+      ..._cookieArgs(),
+      url,
+    ];
+    await _run(
+      ytDlp,
+      args,
+      onProgress: (line) {
+        final match = RegExp(r'\[download\]\s+([\d.]+)%').firstMatch(line);
+        if (match != null) {
+          final value = double.tryParse(match.group(1)!) ?? 0;
+          onProgress?.call(
+            MediaProgress(
+              stage: 'download',
+              message: '正在下载音频… ${value.toStringAsFixed(0)}%',
+              fraction: (value / 100).clamp(0, 1),
+            ),
+          );
+        }
+      },
+      cancellationToken: cancellationToken,
+    );
+
+    final source = _findMediaFile(work);
+    if (source == null) throw StateError('下载完成但没有找到媒体文件');
+
+    final wav = File(p.join(work.path, 'audio.wav'));
+    onProgress?.call(
+      const MediaProgress(stage: 'extract', message: '正在提取音频…', fraction: 0.1),
+    );
+    await _run(ffmpeg, [
       '-y',
       '-i',
-      input.path,
-      '-vn',
+      source.path,
       '-ar',
       '16000',
       '-ac',
       '1',
       '-c:a',
       'pcm_s16le',
-      wavPath,
-    ];
-    Process process;
+      wav.path,
+    ], cancellationToken: cancellationToken);
+
+    final modelPath = await tools.downloadModel(
+      modelTier,
+      onProgress: onProgress,
+    );
+    final transcript = await _transcribe(
+      whisper: whisper,
+      model: File(modelPath),
+      wav: wav,
+      totalDuration: probe.duration,
+      language: languageCode,
+      cancellationToken: cancellationToken,
+      onProgress: onProgress,
+    );
+
+    final formatted = await _format(
+      transcript: transcript,
+      title: titleOverride ?? probe.title,
+      url: url,
+      mode: formatMode,
+      timestamps: timestamps,
+      duration: probe.duration,
+      language: languageCode,
+      cancellationToken: cancellationToken,
+    );
+
+    final note = await noteService.create(
+      title: titleOverride ?? probe.title,
+      content: formatted,
+      sourceType: NoteSourceType.video,
+      sourceUrl: url,
+      sourceTitle: probe.uploader ?? probe.extractor,
+    );
+
+    // Attach the source audio and the raw transcript for traceability.
     try {
-      process = await Process.start(ff.path!, args);
-    } on ProcessException {
-      // ffmpeg 无法启动（如测试环境）：输入已是 WAV 时直接透传，否则报错
-      if (input.path.toLowerCase().endsWith('.wav')) return input;
-      throw const MediaImportException('音频提取失败：无法启动 ffmpeg');
+      await attachmentStore.saveFile(
+        noteId: note.id,
+        sourcePath: source.path,
+        fileName: p.basename(source.path),
+        mimeType: 'audio/mp4',
+      );
+      final transcriptFile = File(p.join(work.path, 'transcript.md'));
+      await transcriptFile.writeAsString(transcript.text);
+      await attachmentStore.saveFile(
+        noteId: note.id,
+        sourcePath: transcriptFile.path,
+        fileName: 'transcript.md',
+        mimeType: 'text/markdown',
+      );
+    } catch (error) {
+      AppLogger.instance.warn('media', 'Failed to attach media', error: error);
     }
-    _active.add(process);
-    final sbErr = StringBuffer();
-    int? totalSec;
+
+    events.publish(
+      DomainEvent(
+        type: 'media.imported',
+        payload: {
+          'noteId': note.id,
+          'title': note.title,
+          'source': url,
+          'durationMs': probe.duration?.inMilliseconds,
+        },
+      ),
+    );
+
+    onProgress?.call(
+      const MediaProgress(stage: 'done', message: '笔记已生成', fraction: 1),
+    );
+    return MediaImportResult(
+      noteId: note.id,
+      title: note.title,
+      transcript: transcript,
+      audioPath: source.path,
+      duration: probe.duration,
+    );
+  }
+
+  Future<MediaImportResult> importFile(
+    String path, {
+    String? titleOverride,
+    String formatMode = 'balanced',
+    String modelTier = 'base',
+    bool timestamps = true,
+    NoteSourceType sourceType = NoteSourceType.video,
+    String? sourceLabel,
+    String? language,
+    void Function(MediaProgress progress)? onProgress,
+    CancellationToken? cancellationToken,
+  }) async {
+    final languageCode = normalizeTranscriptionLanguage(
+      language ?? settings().transcriptionLanguage,
+    );
+    await tools.ensureAll(onProgress: onProgress);
+    final ffmpeg = tools.tools[MediaTool.ffmpeg]?.path;
+    final whisper = tools.tools[MediaTool.whisper]?.path;
+    if (ffmpeg == null || whisper == null) {
+      throw StateError('缺少 FFmpeg 或 whisper.cpp');
+    }
+    final source = File(path);
+    if (!source.existsSync()) throw StateError('文件不存在');
+    final work = await _workDirectory();
+    final copied = await source.copy(p.join(work.path, p.basename(path)));
+    final wav = File(p.join(work.path, 'audio.wav'));
+    onProgress?.call(
+      const MediaProgress(stage: 'extract', message: '正在提取音频…', fraction: 0.1),
+    );
+    await _run(ffmpeg, [
+      '-y',
+      '-i',
+      copied.path,
+      '-ar',
+      '16000',
+      '-ac',
+      '1',
+      '-c:a',
+      'pcm_s16le',
+      wav.path,
+    ], cancellationToken: cancellationToken);
+    final modelPath = await tools.downloadModel(
+      modelTier,
+      onProgress: onProgress,
+    );
+    final transcript = await _transcribe(
+      whisper: whisper,
+      model: File(modelPath),
+      wav: wav,
+      totalDuration: null,
+      language: languageCode,
+      cancellationToken: cancellationToken,
+      onProgress: onProgress,
+    );
+    final title = titleOverride ?? p.basenameWithoutExtension(path);
+    final formatted = await _format(
+      transcript: transcript,
+      title: title,
+      url: null,
+      sourceLabel: sourceLabel ?? '本地文件',
+      mode: formatMode,
+      timestamps: timestamps,
+      duration: transcript.durationMs == null
+          ? null
+          : Duration(milliseconds: transcript.durationMs!),
+      language: languageCode,
+      cancellationToken: cancellationToken,
+    );
+    final note = await noteService.create(
+      title: title,
+      content: formatted,
+      sourceType: sourceType,
+      sourceTitle: sourceLabel ?? '本地文件',
+    );
+    try {
+      await attachmentStore.saveFile(
+        noteId: note.id,
+        sourcePath: copied.path,
+        fileName: p.basename(copied.path),
+      );
+    } catch (_) {}
+    // The visible note no longer embeds the transcript, so keep the raw text
+    // as an attachment for traceability and later re-processing.
+    try {
+      if (transcript.text.trim().isNotEmpty) {
+        final transcriptFile = File(p.join(work.path, 'transcript.md'));
+        await transcriptFile.writeAsString(transcript.text, flush: true);
+        await attachmentStore.saveFile(
+          noteId: note.id,
+          sourcePath: transcriptFile.path,
+          fileName: 'transcript.md',
+          mimeType: 'text/markdown',
+        );
+      }
+    } catch (error) {
+      AppLogger.instance.warn(
+        'media',
+        'Failed to attach transcript',
+        error: error,
+      );
+    }
+    events.publish(
+      DomainEvent(
+        type: 'media.imported',
+        payload: {'noteId': note.id, 'title': note.title},
+      ),
+    );
+    onProgress?.call(
+      const MediaProgress(stage: 'done', message: '笔记已生成', fraction: 1),
+    );
+    return MediaImportResult(
+      noteId: note.id,
+      title: note.title,
+      transcript: transcript,
+      audioPath: copied.path,
+    );
+  }
+
+  List<String> _cookieArgs() {
+    final browser = settings().cookieBrowser;
+    if (browser == null || browser.isEmpty || browser == 'none')
+      return const [];
+    return ['--cookies-from-browser', browser];
+  }
+
+  Future<Directory> _workDirectory() async {
+    final directory = Directory(
+      p.join(
+        rootDirectory.path,
+        'media_import',
+        DateTime.now().millisecondsSinceEpoch.toString(),
+      ),
+    );
+    await directory.create(recursive: true);
+    return directory;
+  }
+
+  File? _findMediaFile(Directory directory) {
+    final candidates = directory.listSync().whereType<File>().where((file) {
+      final name = p.basename(file.path);
+      return !name.endsWith('.part') &&
+          !name.endsWith('.json') &&
+          !name.endsWith('.wav') &&
+          !name.endsWith('.md');
+    }).toList()..sort((a, b) => b.lengthSync().compareTo(a.lengthSync()));
+    return candidates.isEmpty ? null : candidates.first;
+  }
+
+  Future<void> _run(
+    String executable,
+    List<String> args, {
+    void Function(String line)? onProgress,
+    CancellationToken? cancellationToken,
+  }) async {
+    final env = Map<String, String>.from(Platform.environment);
+    if (p.basename(executable).startsWith('whisper')) {
+      env['DYLD_LIBRARY_PATH'] = p.dirname(executable);
+    }
+    final process = await Process.start(
+      executable,
+      args,
+      workingDirectory: p.dirname(executable),
+      environment: env,
+    );
+    _activeProcess = process;
+    final stdout = StringBuffer();
+    final stderr = StringBuffer();
+    process.stdout.transform(utf8.decoder).listen((chunk) {
+      stdout.write(chunk);
+      for (final line in chunk.split('\n')) {
+        if (line.trim().isNotEmpty) onProgress?.call(line);
+      }
+    });
     process.stderr.transform(utf8.decoder).listen((chunk) {
-      sbErr.write(chunk);
-      totalSec ??= parseFfmpegDurationSec(sbErr.toString());
-      final t = parseFfmpegTimeSec(chunk);
-      if (t != null && totalSec != null && totalSec! > 0) {
-        onProgress((t / totalSec!).clamp(0.0, 1.0));
+      stderr.write(chunk);
+      for (final line in chunk.split('\n')) {
+        if (line.trim().isNotEmpty) onProgress?.call(line);
       }
     });
     final code = await process.exitCode;
-    _active.remove(process);
-    _ensureAlive();
+    _activeProcess = null;
+    cancellationToken?.throwIfCancelled();
     if (code != 0) {
-      final err = sbErr.toString();
-      final logged =
-          err.length > 4000 ? err.substring(err.length - 4000) : err;
-      debugPrint('[MediaImport] ffmpeg 退出码 $code，stderr:\n$logged');
-      throw MediaImportException('音频提取失败', ffmpegErrorDetail(sbErr));
+      final tail = stderr.toString().trim();
+      throw StateError('命令执行失败（$code）：${TextTools.truncate(tail, 800)}');
     }
-    final wav = File(wavPath);
-    if (!await wav.exists()) {
-      throw const MediaImportException('音频提取失败：未生成 WAV');
-    }
-    return wav;
   }
 
-  static String _tail(StringBuffer sb) {
-    final s = sb.toString();
-    return s.length > 2000 ? s.substring(s.length - 2000) : s;
+  Future<Transcript> _transcribe({
+    required String whisper,
+    required File model,
+    required File wav,
+    required String language,
+    Duration? totalDuration,
+    CancellationToken? cancellationToken,
+    void Function(MediaProgress progress)? onProgress,
+  }) async {
+    if (!model.existsSync()) throw StateError('Whisper 模型不存在');
+    final prefix = p.join(p.dirname(wav.path), 'whisper_out');
+    final args = [
+      '-m',
+      model.path,
+      '-f',
+      wav.path,
+      '-oj',
+      '-of',
+      prefix,
+      '-np',
+      '-l',
+      language,
+      if (!settings().mediaGpu) '-ng',
+    ];
+
+    Future<int> runOnce({required bool noGpu}) async {
+      final actualArgs = [...args];
+      if (noGpu) {
+        if (!actualArgs.contains('-ng')) actualArgs.add('-ng');
+      }
+      final env = Map<String, String>.from(Platform.environment)
+        ..['DYLD_LIBRARY_PATH'] = p.dirname(whisper);
+      final process = await Process.start(
+        whisper,
+        actualArgs,
+        workingDirectory: p.dirname(whisper),
+        environment: env,
+      );
+      _activeProcess = process;
+      final stderr = StringBuffer();
+      process.stdout.listen((_) {});
+      process.stderr.transform(utf8.decoder).listen((chunk) {
+        stderr.write(chunk);
+        final match = RegExp(
+          r'\[(\d+):(\d+):(\d+)\.\d+\s*-->',
+        ).firstMatch(chunk);
+        if (match != null &&
+            totalDuration != null &&
+            totalDuration.inSeconds > 0) {
+          final seconds =
+              int.parse(match.group(1)!) * 3600 +
+              int.parse(match.group(2)!) * 60 +
+              int.parse(match.group(3)!);
+          onProgress?.call(
+            MediaProgress(
+              stage: 'transcribe',
+              message:
+                  '正在本地转录… ${(seconds / totalDuration.inSeconds * 100).toStringAsFixed(0)}%',
+              fraction: (seconds / totalDuration.inSeconds).clamp(0, 1),
+            ),
+          );
+        } else {
+          final pct = RegExp(r'progress\s*=\s*(\d+)%').firstMatch(chunk);
+          if (pct != null) {
+            onProgress?.call(
+              MediaProgress(
+                stage: 'transcribe',
+                message: '正在本地转录… ${pct.group(1)}%',
+                fraction: (int.parse(pct.group(1)!) / 100).clamp(0, 1),
+              ),
+            );
+          }
+        }
+      });
+      final code = await process.exitCode;
+      _activeProcess = null;
+      cancellationToken?.throwIfCancelled();
+      if (code != 0) {
+        throw StateError(
+          'whisper.cpp 退出码 $code：${TextTools.truncate(stderr.toString(), 600)}',
+        );
+      }
+      return code;
+    }
+
+    try {
+      await runOnce(noGpu: !settings().mediaGpu);
+    } catch (error) {
+      if (settings().mediaGpu) {
+        onProgress?.call(
+          const MediaProgress(
+            stage: 'transcribe',
+            message: 'GPU 转录失败，正在回退 CPU…',
+          ),
+        );
+        await runOnce(noGpu: true);
+      } else {
+        rethrow;
+      }
+    }
+
+    final jsonFile = File('$prefix.json');
+    if (!jsonFile.existsSync()) {
+      throw StateError('whisper.cpp 未生成转录结果');
+    }
+    final json = jsonDecode(await jsonFile.readAsString());
+    return _parseTranscript(json, fallbackDuration: totalDuration);
   }
 
-  /// 剥离 ffmpeg 启动横幅（version / built with / configuration 三行）与空行后
-  /// 取尾部（上限 1200 字符），让错误弹窗首行直接是真实报错而非横幅。
-  static String ffmpegErrorDetail(StringBuffer sb) {
-    final kept = sb
-        .toString()
-        .split('\n')
-        .map((l) => l.trimLeft())
-        .where((l) =>
-            l.isNotEmpty &&
-            !l.startsWith('ffmpeg version') &&
-            !l.startsWith('built with') &&
-            !l.startsWith('configuration:'))
-        .join('\n');
-    return kept.length > 1200 ? kept.substring(kept.length - 1200) : kept;
+  Transcript _parseTranscript(Object? json, {Duration? fallbackDuration}) {
+    final map = json is Map ? json : const {};
+    final segments = <TranscriptSegment>[];
+    final raw = map['transcription'] ?? map['segments'];
+    if (raw is List) {
+      for (final item in raw) {
+        if (item is! Map) continue;
+        final offsets = item['offsets'];
+        final timestamps = item['timestamps'];
+        int startMs = 0;
+        int endMs = 0;
+        if (offsets is Map) {
+          startMs = (offsets['from'] as num?)?.toInt() ?? 0;
+          endMs = (offsets['to'] as num?)?.toInt() ?? startMs;
+        } else if (timestamps is Map) {
+          startMs = _timestampToMs(timestamps['from']?.toString());
+          endMs = _timestampToMs(timestamps['to']?.toString());
+        } else {
+          startMs = (((item['start'] as num?)?.toDouble() ?? 0) * 1000).round();
+          endMs = (((item['end'] as num?)?.toDouble() ?? 0) * 1000).round();
+        }
+        final text = (item['text'] ?? '').toString().trim();
+        if (text.isEmpty) continue;
+        segments.add(
+          TranscriptSegment(startMs: startMs, endMs: endMs, text: text),
+        );
+      }
+    }
+    final text = segments.isNotEmpty
+        ? segments.map((s) => s.text).join('\n')
+        : (map['text'] ?? '').toString();
+    return Transcript(
+      segments: segments,
+      text: text,
+      durationMs: segments.isEmpty
+          ? fallbackDuration?.inMilliseconds
+          : segments.last.endMs,
+    );
+  }
+
+  int _timestampToMs(String? value) {
+    if (value == null) return 0;
+    final match = RegExp(r'(\d+):(\d+):(\d+)[,.](\d+)').firstMatch(value);
+    if (match == null) return 0;
+    return int.parse(match.group(1)!) * 3600000 +
+        int.parse(match.group(2)!) * 60000 +
+        int.parse(match.group(3)!) * 1000 +
+        int.parse(match.group(4)!.padRight(3, '0').substring(0, 3));
+  }
+
+  Future<String> _format({
+    required Transcript transcript,
+    required String title,
+    required String? url,
+    required String mode,
+    required bool timestamps,
+    Duration? duration,
+    String? sourceLabel,
+    String? engineLabel,
+    String? language,
+    CancellationToken? cancellationToken,
+  }) async {
+    final raw = timestamps
+        ? transcript.segments
+              .map(
+                (segment) =>
+                    '[${_formatTime(segment.startMs)}] ${segment.text}',
+              )
+              .join('\n')
+        : transcript.text;
+    final client = aiClient();
+    final hasSpeech = hasMeaningfulSpeech(transcript.text);
+    var body = '';
+    if (!hasSpeech) {
+      body = '未识别到有效语音。';
+    } else if (mode == 'verbatim' || client == null) {
+      body = raw;
+    } else {
+      body = await _formatWithModel(
+        client: client,
+        raw: raw,
+        mode: mode,
+        title: title,
+        cancellationToken: cancellationToken,
+      );
+    }
+    body = body.trim();
+    if (body.isEmpty) body = raw.trim();
+    body = demoteMarkdownHeadings(body);
+
+    var summary = '';
+    if (!hasSpeech) {
+      summary = '未识别到有效语音。';
+    } else if (mode != 'verbatim' && client != null) {
+      summary = await _summarizeWithModel(
+        client: client,
+        transcript: transcript.text,
+        title: title,
+        cancellationToken: cancellationToken,
+      );
+    }
+    if (summary.trim().isEmpty) {
+      summary = localTranscriptSummary(transcript.text);
+    }
+    return buildMediaNoteContent(
+      title: title,
+      source: sourceLabel ?? url ?? '本地文件',
+      durationLabel: duration == null ? '未知' : _formatDuration(duration),
+      engineLabel:
+          engineLabel ??
+          tools.tools[MediaTool.whisper]?.version ??
+          'whisper.cpp',
+      languageLabel: language == null
+          ? null
+          : transcriptionLanguageLabel(language),
+      summary: summary,
+      body: body,
+    );
+  }
+
+  Future<String> _summarizeWithModel({
+    required AiClient client,
+    required String transcript,
+    required String title,
+    CancellationToken? cancellationToken,
+  }) async {
+    if (transcript.trim().isEmpty) return '';
+    final prompt =
+        '''
+用中文为下面的音视频转录写 2-3 句摘要，控制在 120 字以内。
+要求：
+- 忠实于转录内容，不编造事实、数字、名字或结论。
+- 只输出摘要正文，不要标题、列表、引号或 Markdown 标记。
+- 如果内容不足，就概括已有信息，不要写“无法总结”。
+
+标题：$title
+转录：
+${TextTools.truncate(transcript, 6000)}
+''';
+    try {
+      final response = await client.complete(
+        AiRequest(
+          model: client.config.fastModel ?? client.config.defaultModel,
+          messages: [AiMessage(role: AiRole.user, content: prompt)],
+          temperature: 0.2,
+          maxOutputTokens: 240,
+        ),
+        cancellationToken: cancellationToken,
+      );
+      var text = response.text.trim();
+      text = text.replaceFirst(
+        RegExp(r'^#+\s*摘要\s*', caseSensitive: false),
+        '',
+      );
+      text = text.replaceFirst(RegExp(r'^(摘要|总结)[：:]\s*'), '');
+      text = text.replaceAll(RegExp(r'^#+\s*'), '').trim();
+      text = text.replaceAll(RegExp(r'^[“"”]|[“"”]$'), '').trim();
+      return TextTools.truncate(text, 240);
+    } on OperationCancelledException {
+      rethrow;
+    } catch (error) {
+      AppLogger.instance.warn(
+        'media',
+        'Summary generation failed',
+        error: error,
+      );
+      return '';
+    }
+  }
+
+  Future<String> _formatWithModel({
+    required AiClient client,
+    required String raw,
+    required String mode,
+    required String title,
+    CancellationToken? cancellationToken,
+  }) async {
+    const chunkSize = 7000;
+    final chunks = <String>[];
+    var cursor = 0;
+    while (cursor < raw.length) {
+      var end = (cursor + chunkSize).clamp(0, raw.length);
+      if (end < raw.length) {
+        final newline = raw.lastIndexOf('\n', end);
+        if (newline > cursor + 2000) end = newline;
+      }
+      chunks.add(raw.substring(cursor, end));
+      cursor = end;
+    }
+    final outputs = <String>[];
+    for (var i = 0; i < chunks.length && i < 12; i++) {
+      cancellationToken?.throwIfCancelled();
+      final prompt =
+          '''
+你是视频/会议笔记整理器。把下面的本地转录整理成结构清晰的中文 Markdown 正文。
+要求：
+- 忠实于原文，不编造事实、数字、名字或结论。
+- 保留时间戳（如果有），并按主题分节；去掉口头禅和重复。
+- 提取「要点」「决议/结论」「待办」（有负责人/时间就写）。
+- 整理强度：$mode（faithful=尽量保留原话；balanced=适度归纳）。
+- 只输出正文，不要输出「摘要」「正文」标题，也不要输出代码块围栏。
+- 小节标题必须使用 ###，禁止使用 # 或 ##，因为正文本身位于 ## 正文 下。
+
+标题：$title
+转录片段（${i + 1}/${chunks.length}）：
+${chunks[i]}
+''';
+      try {
+        final response = await client.complete(
+          AiRequest(
+            model: client.config.fastModel ?? client.config.defaultModel,
+            messages: [AiMessage(role: AiRole.user, content: prompt)],
+            temperature: 0.3,
+            maxOutputTokens: 2000,
+          ),
+          cancellationToken: cancellationToken,
+        );
+        final text = response.text.trim();
+        if (text.isNotEmpty) outputs.add(text);
+      } catch (error) {
+        AppLogger.instance.warn('media', 'Format chunk failed', error: error);
+        outputs.add(chunks[i]);
+      }
+    }
+    return outputs.join('\n\n');
+  }
+
+  String _formatTime(int ms) {
+    final seconds = ms ~/ 1000;
+    final minutes = seconds ~/ 60;
+    final remaining = seconds % 60;
+    return '${minutes.toString().padLeft(2, '0')}:${remaining.toString().padLeft(2, '0')}';
+  }
+
+  String _formatDuration(Duration duration) {
+    final minutes = duration.inMinutes;
+    final seconds = duration.inSeconds % 60;
+    return '$minutes 分 ${seconds.toString().padLeft(2, '0')} 秒';
+  }
+
+  /// Creates a note from an already-finished transcript. Used by macOS live
+  /// Speech, where the audio never becomes a file and the raw text is flushed
+  /// to a temporary document.
+  Future<MediaImportResult> createNoteFromTranscript({
+    required String title,
+    required String text,
+    String sourceLabel = '实时转录',
+    String engineLabel = 'macOS Speech',
+    NoteSourceType sourceType = NoteSourceType.audio,
+    String? tempTranscriptPath,
+    Duration? duration,
+    String formatMode = 'balanced',
+  }) async {
+    final transcript = Transcript(
+      segments: const [],
+      text: text.trim(),
+      durationMs: duration?.inMilliseconds,
+    );
+    final formatted = await _format(
+      transcript: transcript,
+      title: title,
+      url: null,
+      sourceLabel: sourceLabel,
+      engineLabel: engineLabel,
+      mode: formatMode,
+      timestamps: false,
+      duration: duration,
+    );
+    final note = await noteService.create(
+      title: title,
+      content: formatted,
+      sourceType: sourceType,
+      sourceTitle: sourceLabel,
+    );
+    try {
+      final path = tempTranscriptPath;
+      if (path != null && path.isNotEmpty && File(path).existsSync()) {
+        await attachmentStore.saveFile(
+          noteId: note.id,
+          sourcePath: path,
+          fileName: 'live-transcript.md',
+          mimeType: 'text/markdown',
+        );
+      } else {
+        final work = await _workDirectory();
+        final file = File(p.join(work.path, 'live-transcript.md'));
+        await file.writeAsString(transcript.text, flush: true);
+        await attachmentStore.saveFile(
+          noteId: note.id,
+          sourcePath: file.path,
+          fileName: 'live-transcript.md',
+          mimeType: 'text/markdown',
+        );
+      }
+    } catch (error) {
+      AppLogger.instance.warn(
+        'media',
+        'Failed to attach live transcript',
+        error: error,
+      );
+    }
+    events.publish(
+      DomainEvent(
+        type: 'media.imported',
+        payload: {
+          'noteId': note.id,
+          'title': note.title,
+          'source': 'live-speech',
+          'durationMs': duration?.inMilliseconds,
+        },
+      ),
+    );
+    return MediaImportResult(
+      noteId: note.id,
+      title: note.title,
+      transcript: transcript,
+      duration: duration,
+    );
+  }
+
+  Future<void> cancel() async {
+    _activeProcess?.kill();
+    _activeProcess = null;
   }
 }

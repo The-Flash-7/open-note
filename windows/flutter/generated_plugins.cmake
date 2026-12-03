@@ -3,14 +3,14 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
-  clipboard_watcher
   desktop_drop
+  desktop_multi_window
   file_selector_windows
-  hotkey_manager_windows
+  record_windows
   screen_retriever_windows
+  tray_manager
   url_launcher_windows
   window_manager
-  windows_single_instance
 )
 
 list(APPEND FLUTTER_FFI_PLUGIN_LIST

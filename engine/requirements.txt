@@ -1,0 +1,8 @@
+fastapi>=0.110
+uvicorn[standard]>=0.27
+numpy>=1.26
+onnxruntime>=1.17
+tokenizers>=0.15
+pypdf>=4.0
+python-docx>=1.1
+python-pptx>=0.6

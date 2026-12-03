@@ -1,4 +1,3 @@
 # Copyright (c) 2026 litongshuai
 # SPDX-License-Identifier: MIT OR Apache-2.0
-
-"""OpenNote CLI"""
+__version__ = "0.4.0"

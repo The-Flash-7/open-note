@@ -1,354 +1,363 @@
 # Copyright (c) 2026 litongshuai
 # SPDX-License-Identifier: MIT OR Apache-2.0
+"""OpenNote CLI 0.4.0 — dependency-free and schema-compatible with the app."""
+from __future__ import annotations
 
-"""OpenNote CLI - 跨平台笔记管理工具"""
-import typer
+import argparse
 import json
-import subprocess
 import sys
-import importlib.metadata
+import unicodedata
 from datetime import datetime
-from rich.console import Console
-from rich.table import Table
-from rich.panel import Panel
-from open_note_core.storage.note_storage import NoteStorage
-from open_note_core.version_checker import check_all_opennote_updates, format_update_message
+from pathlib import Path
+from typing import Any, Dict, List, Optional
 
-try:
-    __version__ = importlib.metadata.version("open-note-cli")
-except Exception:
-    __version__ = "0.3.0"
+from open_note_core import OpenNoteStore, __version__ as core_version
 
-app = typer.Typer(
-    name="opennote",
-    help="OpenNote CLI - 跨平台笔记管理工具",
-    add_completion=False,
-    invoke_without_command=True,
-)
-console = Console()
-
-# 初始化存储层
-storage = NoteStorage()
+__version__ = "0.4.0"
 
 
-@app.callback()
-def version_check_callback(
-    version: bool = typer.Option(False, "--version", "-v", help="显示版本信息"),
-):
-    """每次执行命令前检查版本更新"""
-    if version:
-        print(f"open-note-cli {__version__}")
-        raise typer.Exit()
-    
+def _display_width(value: str) -> int:
+    return sum(2 if unicodedata.east_asian_width(char) in "WF" else 1 for char in value)
+
+
+def _truncate(value: str, width: int) -> str:
+    if _display_width(value) <= width:
+        return value
+    out: List[str] = []
+    used = 0
+    for char in value:
+        char_width = 2 if unicodedata.east_asian_width(char) in "WF" else 1
+        if used + char_width > max(0, width - 1):
+            break
+        out.append(char)
+        used += char_width
+    return "".join(out) + "…"
+
+
+def _print_table(rows: List[Dict[str, Any]], columns: List[tuple[str, str]]) -> None:
+    if not rows:
+        print("（空）")
+        return
+    widths = [_display_width(title) for _, title in columns]
+    for row in rows:
+        for index, (key, _) in enumerate(columns):
+            value = str(row.get(key, "") if row.get(key) is not None else "")
+            widths[index] = min(48, max(widths[index], _display_width(value)))
+    header = "  ".join(
+        title + " " * (widths[i] - _display_width(title))
+        for i, (_, title) in enumerate(columns)
+    )
+    print(header)
+    print("  ".join("-" * width for width in widths))
+    for row in rows:
+        cells = []
+        for index, (key, _) in enumerate(columns):
+            value = str(row.get(key, "") if row.get(key) is not None else "")
+            value = _truncate(value, widths[index])
+            cells.append(value + " " * (widths[index] - _display_width(value)))
+        print("  ".join(cells))
+
+
+def _format_time(value: Any) -> str:
+    if isinstance(value, (int, float)):
+        return datetime.fromtimestamp(value / 1000).strftime("%Y-%m-%d %H:%M")
+    return str(value or "")
+
+
+def _parse_time(value: Optional[str]) -> Optional[int]:
+    if not value:
+        return None
+    for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d", "%Y/%m/%d %H:%M", "%Y/%m/%d"):
+        try:
+            return int(datetime.strptime(value, fmt).timestamp() * 1000)
+        except ValueError:
+            continue
+    raise SystemExit(f"无法解析时间：{value}（示例：2026-12-01 15:00）")
+
+
+def _note_view(note: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        key: note.get(key)
+        for key in (
+            "id", "title", "format", "category", "tags", "summary",
+            "updated_at", "is_favorite", "is_deleted", "source_url",
+        )
+    }
+
+
+def _read_content(args: argparse.Namespace) -> Optional[str]:
+    if getattr(args, "file", None):
+        return Path(args.file).read_text(encoding="utf-8")
+    return getattr(args, "content", None)
+
+
+def _add_common_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--db", default=argparse.SUPPRESS, help="path to opennote.db")
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="machine-readable JSON output",
+    )
+
+
+def _leaf(
+    parent: argparse._SubParsersAction, name: str, **kwargs: Any
+) -> argparse.ArgumentParser:
+    parser = parent.add_parser(name, **kwargs)
+    _add_common_options(parser)
+    return parser
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="opennote",
+        description="OpenNote CLI — notes, tasks, memory and automations",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"opennote {__version__} (core {core_version})",
+    )
+    parser.add_argument("--db", help="path to opennote.db")
+    parser.add_argument("--json", action="store_true", help="machine-readable JSON output")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    note = sub.add_parser("note", help="笔记")
+    note_sub = note.add_subparsers(dest="note_command", required=True)
+
+    listing = _leaf(note_sub, "list", help="列出笔记")
+    listing.add_argument("--limit", type=int, default=20)
+    listing.add_argument("--category")
+    listing.add_argument("--favorite", action="store_true")
+    listing.add_argument("--trash", action="store_true")
+
+    search = _leaf(note_sub, "search", help="搜索笔记")
+    search.add_argument("query")
+    search.add_argument("--limit", type=int, default=10)
+
+    show = _leaf(note_sub, "show", help="查看笔记")
+    show.add_argument("note_id")
+
+    create = _leaf(note_sub, "create", help="创建笔记")
+    create.add_argument("title")
+    create_content = create.add_mutually_exclusive_group()
+    create_content.add_argument("--content", default="")
+    create_content.add_argument("--file")
+    create.add_argument("--category")
+    create.add_argument("--tag", action="append", default=[])
+    create.add_argument(
+        "--format", default="markdown", choices=["markdown", "plainText", "code"]
+    )
+
+    edit = _leaf(note_sub, "edit", help="编辑笔记")
+    edit.add_argument("note_id")
+    edit.add_argument("--title")
+    edit_content = edit.add_mutually_exclusive_group()
+    edit_content.add_argument("--content")
+    edit_content.add_argument("--file")
+    edit.add_argument("--category")
+    edit_favorite = edit.add_mutually_exclusive_group()
+    edit_favorite.add_argument(
+        "--favorite", dest="favorite", action="store_true", default=None
+    )
+    edit_favorite.add_argument(
+        "--no-favorite", dest="favorite", action="store_false", default=None
+    )
+
+    delete = _leaf(note_sub, "delete", help="删除笔记")
+    delete.add_argument("note_id")
+    delete.add_argument("--hard", action="store_true")
+
+    restore = _leaf(note_sub, "restore", help="恢复笔记")
+    restore.add_argument("note_id")
+
+    task = sub.add_parser("task", help="任务")
+    task_sub = task.add_subparsers(dest="task_command", required=True)
+    task_list = _leaf(task_sub, "list", help="列出任务")
+    task_list.add_argument("--status", default="open")
+    task_list.add_argument("--limit", type=int, default=30)
+    task_add = _leaf(task_sub, "add", help="添加任务")
+    task_add.add_argument("title")
+    task_add.add_argument("--due")
+    task_add.add_argument("--detail")
+    task_add.add_argument(
+        "--priority", default="normal", choices=["low", "normal", "high"]
+    )
+    task_done = _leaf(task_sub, "done", help="完成任务")
+    task_done.add_argument("task_id")
+
+    memory = sub.add_parser("memory", help="记忆")
+    memory_sub = memory.add_subparsers(dest="memory_command", required=True)
+    memory_list = _leaf(memory_sub, "list", help="列出记忆")
+    memory_list.add_argument("--layer")
+    memory_list.add_argument("--limit", type=int, default=30)
+
+    skill = sub.add_parser("skill", help="技能")
+    skill_sub = skill.add_subparsers(dest="skill_command", required=True)
+    _leaf(skill_sub, "list", help="列出技能")
+
+    automation = sub.add_parser("automation", help="自动化")
+    automation_sub = automation.add_subparsers(dest="automation_command", required=True)
+    _leaf(automation_sub, "list", help="列出自动化")
+
+    db = sub.add_parser("db", help="数据库")
+    db_sub = db.add_subparsers(dest="db_command", required=True)
+    _leaf(db_sub, "path", help="显示数据库路径")
+    _leaf(db_sub, "stats", help="显示数据库统计")
+
+    return parser
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    store = OpenNoteStore(args.db)
+
     try:
-        updates = check_all_opennote_updates()
-        message = format_update_message(updates)
-        if message:
-            console.print(message)
-    except Exception:
-        pass
-
-# ==================== 笔记管理命令 ====================
-
-note_app = typer.Typer(help="笔记管理")
-app.add_typer(note_app, name="note")
-
-
-@note_app.command("list")
-def list_notes(
-    limit: int = typer.Option(10, "--limit", "-l", help="显示数量"),
-    category: str = typer.Option(None, "--category", "-c", help="按分类过滤"),
-    favorites_only: bool = typer.Option(False, "--favorites", "-f", help="只显示收藏"),
-):
-    """列出笔记"""
-    try:
-        notes = storage.get_notes(limit=limit, category=category, is_favorite=favorites_only)
-        if not notes:
-            console.print(Panel("没有找到笔记", title="提示", border_style="yellow"))
-            return
-
-        table = Table(title="笔记列表")
-        table.add_column("ID", style="cyan", no_wrap=True)
-        table.add_column("标题", style="green")
-        table.add_column("分类", style="yellow")
-        table.add_column("更新时间", style="dim")
-        table.add_column("收藏", style="red")
-
-        for note in notes:
-            updated_at = note.get("updated_at", "")
-            if isinstance(updated_at, int):
-                updated_at = datetime.fromtimestamp(updated_at / 1000).strftime("%Y-%m-%d %H:%M")
-
-            table.add_row(
-                note["id"][:8],
-                note["title"][:30],
-                note.get("category", "-") or "-",
-                str(updated_at),
-                "★" if note.get("is_favorite") else "",
-            )
-
-        console.print(table)
-        console.print(f"\n共 {len(notes)} 条笔记")
-    except Exception as e:
-        console.print(f"[red]获取笔记列表失败: {e}[/red]")
-
-
-@note_app.command("show")
-def show_note(note_id: str):
-    """查看笔记详情"""
-    try:
-        note = storage.get_note(note_id)
-        if not note:
-            console.print(Panel(f"笔记 {note_id} 不存在", title="错误", border_style="red"))
-            return
-
-        console.print(Panel(
-            f"[bold green]标题:[/bold green] {note['title']}\n"
-            f"[bold green]分类:[/bold green] {note.get('category', '-') or '-'}\n"
-            f"[bold green]标签:[/bold green] {note.get('tags', '-') or '-'}\n"
-            f"[bold green]字数:[/bold green] {note.get('word_count', 0)}\n\n"
-            f"[bold]内容:[/bold]\n{note.get('content', '')}",
-            title=f"笔记详情 ({note['id'][:8]})",
-            border_style="blue",
-        ))
-    except Exception as e:
-        console.print(f"[red]获取笔记失败: {e}[/red]")
-
-
-@note_app.command("create")
-def create_note(
-    title: str = typer.Option(..., "--title", "-t", help="笔记标题"),
-    content: str = typer.Option(None, "--content", "-c", help="笔记内容（不传则打开编辑器）"),
-    category: str = typer.Option(None, "--category", help="分类"),
-    tags: str = typer.Option(None, "--tags", help="标签（逗号分隔）"),
-):
-    """创建笔记"""
-    try:
-        if content is None:
-            content = typer.edit()
-            if not content:
-                console.print("[yellow]已取消创建[/yellow]")
-                return
-
-        tags_list = [t.strip() for t in tags.split(",")] if tags else None
-        note = storage.create_note(title, content, category=category, tags=tags_list)
-
-        console.print(Panel(
-            f"[green]笔记已创建[/green]\n"
-            f"ID: {note['id']}\n"
-            f"标题: {note['title']}",
-            title="成功",
-            border_style="green",
-        ))
-    except Exception as e:
-        console.print(f"[red]创建笔记失败: {e}[/red]")
-
-
-@note_app.command("edit")
-def edit_note(
-    note_id: str,
-    title: str = typer.Option(None, "--title", "-t", help="新标题"),
-    content: str = typer.Option(None, "--content", "-c", help="新内容（不传则打开编辑器）"),
-):
-    """编辑笔记"""
-    try:
-        existing = storage.get_note(note_id)
-        if not existing:
-            console.print(Panel(f"笔记 {note_id} 不存在", title="错误", border_style="red"))
-            return
-
-        if content is None and title is None:
-            content = typer.edit(text=existing.get("content", ""))
-            if not content:
-                console.print("[yellow]已取消编辑[/yellow]")
-                return
-
-        note = storage.update_note(note_id, title=title, content=content)
-        if note:
-            console.print(Panel("[green]笔记已更新[/green]", title="成功", border_style="green"))
-        else:
-            console.print("[red]更新失败[/red]")
-    except Exception as e:
-        console.print(f"[red]编辑笔记失败: {e}[/red]")
-
-
-@note_app.command("delete")
-def delete_note(note_id: str):
-    """删除笔记"""
-    try:
-        success = storage.delete_note(note_id)
-        if success:
-            console.print(Panel("[green]笔记已删除[/green]", title="成功", border_style="green"))
-        else:
-            console.print(Panel(f"笔记 {note_id} 不存在", title="错误", border_style="red"))
-    except Exception as e:
-        console.print(f"[red]删除笔记失败: {e}[/red]")
-
-
-@note_app.command("search")
-def search_notes(
-    query: str,
-    limit: int = typer.Option(10, "--limit", "-l", help="显示数量"),
-    category: str = typer.Option(None, "--category", "-c", help="按分类过滤"),
-):
-    """搜索笔记"""
-    try:
-        notes = storage.search_notes(query, limit=limit, category=category)
-        if not notes:
-            console.print(Panel(f"没有找到包含 '{query}' 的笔记", title="搜索结果", border_style="yellow"))
-            return
-
-        table = Table(title=f"搜索结果: {query}")
-        table.add_column("ID", style="cyan", no_wrap=True)
-        table.add_column("标题", style="green")
-        table.add_column("分类", style="yellow")
-        table.add_column("更新时间", style="dim")
-
-        for note in notes:
-            updated_at = note.get("updated_at", "")
-            if isinstance(updated_at, int):
-                updated_at = datetime.fromtimestamp(updated_at / 1000).strftime("%Y-%m-%d %H:%M")
-
-            table.add_row(
-                note["id"][:8],
-                note["title"][:30],
-                note.get("category", "-") or "-",
-                str(updated_at),
-            )
-
-        console.print(table)
-        console.print(f"\n找到 {len(notes)} 条结果")
-    except Exception as e:
-        console.print(f"[red]搜索失败: {e}[/red]")
-
-
-# ==================== MCP 服务命令 ====================
-
-mcp_app = typer.Typer(help="MCP 服务管理")
-app.add_typer(mcp_app, name="mcp")
-
-
-@mcp_app.command("start")
-def mcp_start():
-    """启动 MCP 服务器（stdio 模式）"""
-    import shutil
-
-    # 检查 open-note-mcp 是否已安装
-    mcp_command = shutil.which("open-note-mcp")
-    
-    if mcp_command is None:
-        console.print(Panel(
-            "[bold yellow]⚠️  open-note-mcp 未安装[/bold yellow]\n\n"
-            "OpenNote CLI 需要 open-note-mcp 包来启动 MCP 服务器。\n\n"
-            "[bold]安装方式 1：自动安装[/bold]\n"
-            "  运行: pip install open-note-mcp\n\n"
-            "[bold]安装方式 2：手动安装[/bold]\n"
-            "  1. 确保 Python 3.10+ 已安装\n"
-            "  2. 运行: pip install open-note-mcp\n"
-            "  3. 验证: open-note-mcp --version\n\n"
-            "[dim]详细文档: https://pypi.org/project/open-note-mcp/[/dim]",
-            title="MCP 服务器未安装",
-            border_style="yellow",
-        ))
-        console.print("")
-        
-        # 询问是否自动安装
-        if typer.confirm("是否自动安装 open-note-mcp？"):
-            console.print("\n[yellow]正在安装 open-note-mcp...[/yellow]")
-            try:
-                result = subprocess.run(
-                    [sys.executable, "-m", "pip", "install", "open-note-mcp"],
-                    capture_output=True,
-                    text=True,
-                    timeout=120,
+        if args.command == "note":
+            if args.note_command == "list":
+                notes = store.list_notes(
+                    limit=args.limit,
+                    category=args.category,
+                    favorite=args.favorite,
+                    deleted=args.trash,
                 )
-                
-                if result.returncode == 0:
-                    console.print("[green]✅ open-note-mcp 安装成功[/green]\n")
-                    # 重新检查命令是否可用
-                    mcp_command = shutil.which("open-note-mcp")
-                    if mcp_command is None:
-                        console.print("[yellow]⚠️  安装完成但命令不可用，请重启终端后重试[/yellow]")
-                        return
+                if args.json:
+                    print(json.dumps(notes, ensure_ascii=False, indent=2))
                 else:
-                    console.print(Panel(
-                        f"[red]安装失败[/red]\n\n"
-                        f"错误信息:\n{result.stderr}\n\n"
-                        "[bold]请手动安装:[/bold]\n"
-                        f"  pip install open-note-mcp",
-                        title="安装错误",
-                        border_style="red",
-                    ))
-                    return
-            except subprocess.TimeoutExpired:
-                console.print(Panel(
-                    "[red]安装超时[/red]\n\n"
-                    "网络可能较慢，请手动安装:\n"
-                    "  pip install open-note-mcp",
-                    title="安装超时",
-                    border_style="red",
-                ))
-                return
-            except Exception as e:
-                console.print(Panel(
-                    f"[red]安装异常: {e}[/red]\n\n"
-                    "请手动安装:\n"
-                    "  pip install open-note-mcp",
-                    title="安装错误",
-                    border_style="red",
-                ))
-                return
-        else:
-            console.print("\n[yellow]已取消安装，请手动运行: pip install open-note-mcp[/yellow]")
-            return
+                    _print_table(
+                        [{**note, "updated": _format_time(note.get("updated_at"))} for note in notes],
+                        [("id", "ID"), ("title", "标题"), ("category", "分类"), ("updated", "更新时间")],
+                    )
+            elif args.note_command == "search":
+                notes = store.search_notes(args.query, limit=args.limit)
+                if args.json:
+                    print(json.dumps(notes, ensure_ascii=False, indent=2))
+                else:
+                    _print_table(
+                        [{**note, "snippet": (note.get("snippet") or "")[:60]} for note in notes],
+                        [("id", "ID"), ("title", "标题"), ("snippet", "摘要")],
+                    )
+            elif args.note_command == "show":
+                note = store.get_note(args.note_id, include_deleted=True)
+                if not note:
+                    print(f"笔记 {args.note_id} 不存在", file=sys.stderr)
+                    return 1
+                if args.json:
+                    print(json.dumps(note, ensure_ascii=False, indent=2))
+                else:
+                    print(f"# {note['title']}\nID: {note['id']}\n分类: {note.get('category') or '未分类'}\n")
+                    print(note.get("content") or "")
+            elif args.note_command == "create":
+                content = _read_content(args) or ""
+                note = store.create_note(
+                    args.title,
+                    content,
+                    format=args.format,
+                    category=args.category,
+                    tags=args.tag,
+                    source_type="cli",
+                )
+                print(json.dumps(_note_view(note), ensure_ascii=False, indent=2) if args.json else f"已创建：{note['id']}  {note['title']}")
+            elif args.note_command == "edit":
+                content = _read_content(args)
+                if (
+                    args.title is None
+                    and content is None
+                    and args.category is None
+                    and args.favorite is None
+                ):
+                    print(
+                        "至少指定一个要修改的字段：--title、--content、--file、--category 或 --favorite",
+                        file=sys.stderr,
+                    )
+                    return 2
+                note = store.update_note(
+                    args.note_id,
+                    title=args.title,
+                    content=content,
+                    category=args.category,
+                    favorite=args.favorite,
+                )
+                if not note:
+                    print(f"笔记 {args.note_id} 不存在", file=sys.stderr)
+                    return 1
+                print(
+                    json.dumps(_note_view(note), ensure_ascii=False, indent=2)
+                    if args.json
+                    else f"已更新：{note['title']}"
+                )
+            elif args.note_command == "delete":
+                if not store.delete_note(args.note_id, hard=args.hard):
+                    print(f"笔记 {args.note_id} 不存在", file=sys.stderr)
+                    return 1
+                print("已永久删除" if args.hard else "已移入回收站")
+            elif args.note_command == "restore":
+                if not store.restore_note(args.note_id):
+                    print(f"笔记 {args.note_id} 不存在", file=sys.stderr)
+                    return 1
+                print("已恢复")
+        elif args.command == "task":
+            if args.task_command == "list":
+                tasks = store.list_tasks(status=args.status, limit=args.limit)
+                if args.json:
+                    print(json.dumps(tasks, ensure_ascii=False, indent=2))
+                else:
+                    _print_table(
+                        [{**task, "due": _format_time(task.get("due_at"))} for task in tasks],
+                        [("id", "ID"), ("title", "任务"), ("due", "截止"), ("priority", "优先级")],
+                    )
+            elif args.task_command == "add":
+                task = store.create_task(
+                    args.title,
+                    due_at=_parse_time(args.due),
+                    detail=args.detail,
+                    priority=args.priority,
+                )
+                print(json.dumps(task, ensure_ascii=False, indent=2) if args.json else f"已创建任务：{task['id']}  {task['title']}")
+            elif args.task_command == "done":
+                if not store.complete_task(args.task_id):
+                    print(f"任务 {args.task_id} 不存在", file=sys.stderr)
+                    return 1
+                print("已完成")
+        elif args.command == "memory":
+            memories = store.list_memories(layer=args.layer, limit=args.limit)
+            if args.json:
+                print(json.dumps(memories, ensure_ascii=False, indent=2))
+            else:
+                _print_table(memories, [("layer", "层级"), ("kind", "类型"), ("title", "标题"), ("content", "内容")])
+        elif args.command == "skill":
+            skills = store.list_skills()
+            if args.json:
+                print(json.dumps(skills, ensure_ascii=False, indent=2))
+            else:
+                _print_table(skills, [("name", "技能"), ("version", "版本"), ("source", "来源"), ("description", "说明")])
+        elif args.command == "automation":
+            automations = store.list_automations()
+            if args.json:
+                print(json.dumps(automations, ensure_ascii=False, indent=2))
+            else:
+                _print_table(
+                    [{**a, "next": _format_time(a.get("next_run_at"))} for a in automations],
+                    [("name", "名称"), ("enabled", "启用"), ("next", "下次运行"), ("status", "状态")],
+                )
+        elif args.command == "db":
+            if args.db_command == "path":
+                if args.json:
+                    print(
+                        json.dumps(
+                            {"dbPath": str(store.db_path)}, ensure_ascii=False, indent=2
+                        )
+                    )
+                else:
+                    print(store.db_path)
+            else:
+                print(json.dumps(store.stats(), ensure_ascii=False, indent=2))
+        return 0
+    finally:
+        store.close()
 
-    console.print(Panel(
-        "正在启动 MCP 服务器...\n"
-        "[dim]按 Ctrl+C 停止服务[/dim]",
-        title="MCP 服务器",
-        border_style="blue",
-    ))
-    try:
-        subprocess.run([mcp_command])
-    except KeyboardInterrupt:
-        console.print("\n[yellow]服务已停止[/yellow]")
-
-
-@mcp_app.command("inspect")
-def mcp_inspect():
-    """检查 MCP 服务配置"""
-    console.print(Panel(
-        "[bold]OpenNote MCP Server[/bold]\n\n"
-        "工具列表:\n"
-        "  • search_notes - 搜索笔记\n"
-        "  • list_notes - 列出笔记\n"
-        "  • get_note - 查看笔记详情\n"
-        "  • create_note - 创建笔记\n"
-        "  • update_note - 编辑笔记\n"
-        "  • delete_note - 删除笔记\n\n"
-        f"数据库路径: {storage.db_path}",
-        title="MCP 服务配置",
-        border_style="green",
-    ))
-
-
-# ==================== 配置命令 ====================
-
-config_app = typer.Typer(help="配置管理")
-app.add_typer(config_app, name="config")
-
-
-@config_app.command("get")
-def config_get():
-    """查看当前配置"""
-    console.print(Panel(
-        f"数据库路径: {storage.db_path}",
-        title="当前配置",
-        border_style="blue",
-    ))
-
-
-# ==================== 入口 ====================
 
 if __name__ == "__main__":
-    app()
+    raise SystemExit(main())

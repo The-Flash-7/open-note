@@ -1,15 +1,28 @@
 [project]
 name = "open-note-core"
-version = "0.3.2"
-description = "OpenNote 核心库 - 数据模型和 SQLite 存储层"
+version = "0.4.0"
+description = "OpenNote core library — schema, storage and search shared by the app, CLI and MCP"
 readme = "README.md"
-license = {text = "MIT OR Apache-2.0"}
+license = "MIT OR Apache-2.0"
 requires-python = ">=3.10"
-authors = [
-    {name = "litongshuai", email = "litongshuai.leader@qq.com"}
-]
-urls = {Homepage = "https://github.com/The-Flash-7/open-note"}
+authors = [{name = "litongshuai", email = "litongshuai.leader@qq.com"}]
+keywords = ["opennote", "notes", "sqlite", "full-text-search", "markdown", "agent"]
 dependencies = []
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Intended Audience :: End Users/Desktop",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+]
+[project.urls]
+Homepage = "https://github.com/The-Flash-7/open-note"
+Source = "https://github.com/The-Flash-7/open-note"
+Changelog = "https://github.com/The-Flash-7/open-note/blob/main/packages/CHANGELOG.md"
 
 [build-system]
 requires = ["setuptools>=61.0"]

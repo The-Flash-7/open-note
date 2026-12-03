@@ -1,315 +1,390 @@
 <p align="center">
-  <img alt="OpenNote Logo" src=".github/images/app_logo.png" title="opennote-logo"/>
+  <img src="docs/images/hero.jpg" alt="OpenNote 3.2 — 本地优先的智能笔记 Agent Harness" width="100%">
 </p>
-
-<span align="center">
-
-[**官方网站**](https://opennote.zsdn.net/) | [**文档**](https://docs.opennote.zsdn.net/) 
-
-</span>
 
 <p align="center">
-    <a href="https://pypi.org/project/open-note-cli/">
-        <img
-            src="https://img.shields.io/badge/python-3.10+-blue?logo=python"
-            alt="pypi"
-        />
-    </a>
-    <a href="https://docs.opennote.zsdn.net/">
-        <img
-            src="https://img.shields.io/badge/Docs-%E4%B8%AD%E6%96%87%7CEnglish-green?logo=markdown"
-            alt="docs"
-        />
-    </a>
-    <a href="https://github.com/The-Flash-7/open-note/releases/tag/v2.0.0">
-        <img
-            src="https://img.shields.io/badge/version-2.0.0+1-purple?logo=git"
-            alt="version"
-        />
-    </a>
-    <a href="https://pypi.org/project/open-note-cli/">
-        <img
-            src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fpypi.org%2Fpypi%2Fopen-note-cli%2Fjson&query=%24.info.version&prefix=v&logo=gnometerminal&label=cli"
-            alt="pypi"
-        />
-    </a>
-    <a href="https://pypi.org/project/open-note-mcp/">
-        <img
-            src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fpypi.org%2Fpypi%2Fopen-note-mcp%2Fjson&query=%24.info.version&prefix=v&logo=data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBzdGFuZGFsb25lPSJubyI/PjwhRE9DVFlQRSBzdmcgUFVCTElDICItLy9XM0MvL0RURCBTVkcgMS4xLy9FTiIgImh0dHA6Ly93d3cudzMub3JnL0dyYXBoaWNzL1NWRy8xLjEvRFREL3N2ZzExLmR0ZCI+PHN2ZyB0PSIxNzgwODEzODk5MDk2IiBjbGFzcz0iaWNvbiIgdmlld0JveD0iMCAwIDEwMjQgMTAyNCIgdmVyc2lvbj0iMS4xIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHAtaWQ9IjY0NTMiIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIiB3aWR0aD0iMTYiIGhlaWdodD0iMTYiPjxwYXRoIGQ9Ik0xOTYuMSA5ODkuN2MtOS4xIDAtMTcuNi0zLjUtMjQtOS45LTYuMy02LjMtOS45LTE1LTkuOS0yNHYtMjM2YzAtMS45LTEuNC0zLjUtMy4zLTMuOC0zOS4xLTUuMS0xMDguNC0xOS43LTEzMy43LTYwLjctMTIuNC0yMC4xLTEzLjUtNDQuMi0zLjEtNjcuNyAyNy4yLTYxLjIgNzIuNS0xMDUuNCA5Ny0xMjYuMiAwLjctMC42IDEuMi0xLjUgMS4zLTIuNCA4LjktNzEuMyA3MS4zLTQyNi44IDQyOC43LTQyNi44IDE5NC42IDAgMzUxLjkgODguMSA0MjAuOCAyMzUuNSA3My40IDE1Ny4zIDMwLjMgMzUyLjQtMTE4LjMgNTM1LjQtMC42IDAuNy0wLjggMS41LTAuOCAyLjRWOTUwYzAgMTguNy0xNS4yIDMzLjktMzMuOSAzMy45Uzc4MyA5NjguNyA3ODMgOTUwVjc5MS44YzAtOCAyLjgtMTUuNyA3LjktMjEuOEM5MjkuMSA2MDQuOSA5NzIgNDMyLjEgOTA4LjYgMjk2LjJjLTU3LjUtMTIzLTE5MS44LTE5Ni40LTM1OS40LTE5Ni40LTMzNi4yIDAtMzYxLjggMzY0LjYtMzYyLjggMzgwLjEtMC43IDEwLjEtNS43IDE5LjQtMTMuOSAyNS40LTYuMyA0LjgtNjAuNyA0Ny4zLTg4LjQgMTA5LjctMC40IDEtMC40IDIuMSAwIDMgNy4xIDE2LjggNjUuNiAzMS4xIDExMy42IDMzLjUgMTguMSAwLjkgMzIuMiAxNS43IDMyLjMgMzMuOFY5MThjMCAyLjEgMS43IDMuOCAzLjggMy44aDE4OS4zYzE4LjcgMCAzMy45IDE1LjIgMzMuOSAzMy45cy0xNS4yIDMzLjktMzMuOSAzMy45aC0yMjd6IiBmaWxsPSIjNTY4NGZmIiBwLWlkPSI2NDU0IiBjbGFzcz0iIj48L3BhdGg+PHBhdGggZD0iTTU4My45IDY4Ny4zYy0xNC4zIDAtMjcuMS05LTMxLjktMjIuNGwtMjEuMy02Mi4zYy0wLjUtMS41LTItMi42LTMuNi0yLjZINDE1LjJjLTEuNiAwLTMuMSAxLTMuNiAyLjVMMzg5IDY2NS40Yy01LjEgMTIuOC0xNy41IDIxLjEtMzEuNCAyMS4xLTMuOSAwLTcuOC0wLjctMTEuNS0yLTE3LjItNi4yLTI2LjQtMjQuNy0yMC44LTQyLjJsMTE2LjMtMzIzLjZjNC44LTEzLjQgMTcuNi0yMi40IDMxLjktMjIuNCAxNC42IDAuMSAyNy40IDkuMyAzMiAyMi45bDExMC43IDMyMy43YzUuNyAxNy40LTMuOSAzNi42LTIxLjMgNDIuNS0zLjYgMS4zLTcuMiAxLjktMTEgMS45eiBtLTExMS40LTI0N2MtMS42IDAtMy4xIDEtMy42IDIuNUw0MzguNyA1MjdjLTAuNCAxLjItMC4yIDIuNSAwLjUgMy41czEuOSAxLjYgMy4xIDEuNmg1OWMxLjIgMCAyLjQtMC42IDMuMS0xLjYgMC43LTEgMC45LTIuMyAwLjUtMy41bC0yOC44LTg0LjJjLTAuNS0xLjUtMS45LTIuNS0zLjYtMi41eiBtMjI1IDI0NC41Yy0xOC43IDAtMzMuOS0xNC43LTMzLjktMzIuN1YzMjkuM2MwLTE4IDE1LjItMzIuNyAzMy45LTMyLjdzMzMuOSAxNC43IDMzLjkgMzIuN3YzMjIuOWMtMC4xIDE4LTE1LjMgMzIuNi0zMy45IDMyLjZ6IiBmaWxsPSIjNTY4NGZmIiBwLWlkPSI2NDU1IiBjbGFzcz0iIj48L3BhdGg+PC9zdmc+&label=mcp"
-            alt="pypi"
-        />
-    </a>
-    <a href="./LICENSE">
-        <img
-            src="https://img.shields.io/badge/license-MIT%7CApache--2.0-black"
-            alt="license"
-        />
-    </a>
+  <a href="https://opennote.zsdn.net/"><b>官网</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://docs.opennote.zsdn.net/"><b>文档</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/The-Flash-7/open-note/releases"><b>发布记录</b></a>
+  &nbsp;·&nbsp;
+  <a href="#快速开始"><b>快速开始</b></a>
+  &nbsp;·&nbsp;
+  <a href="docs/ARCHITECTURE.md"><b>架构设计</b></a>
 </p>
 
-# 什么是OpenNote？
+<p align="center">
+  <img alt="version" src="https://img.shields.io/badge/version-3.2.14-12a86e">
+  <img alt="flutter" src="https://img.shields.io/badge/Flutter-3.41%2B-54c5f8?logo=flutter&logoColor=white">
+  <img alt="python" src="https://img.shields.io/badge/Python-3.10%2B-3776ab?logo=python&logoColor=white">
+  <img alt="cli and mcp" src="https://img.shields.io/badge/CLI%20%2F%20MCP-0.4.0-0b9d68">
+  <img alt="license" src="https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-0f172a">
+</p>
 
-> 一款拥有长期记忆和自我进化能力的跨平台智能笔记 Agent，内置聪明又贴心的智能 AI 助手 Cici。得益于巧妙的`记忆提取-经验总结-自我反省-知识整理-召回反哺`的闭环进化架构设计，你的 Cici 会越来越懂你，越用越默契。同时它基于强大的 ReAct 多步推理引擎和丰富的Skill技能，配合在本地运行的开源文本嵌入模型提供 RAG 能力，让 Cici 真正成为你的超级助理——轻松执行多步骤任务、复杂的笔记操作，智能管理整个笔记库，支持自然语言问答、检索、编辑、润色、提取、总结等等，让记录与思考更智能！更多超能力✨，等你来解锁！
-
-![海报](.github/images/poster.jpg)
-
-## ✨ 特性
-
-### 📝 智能笔记管理
-
-- **4 种编辑格式**：Markdown、富文本 (Quill)、纯文本、代码编辑器（语法高亮）
-- **树形分类系统**：支持多级嵌套分类，直观的文件组织
-- **标签系统**：灵活智能的标签创建、推荐和管理
-- **网页提取**：输入URL自动提取正文并转为笔记
-- **笔记导入导出**：现已支持多种格式的笔记导入、导出
-| **多渠道创建和来源追踪**：支持手动创建、剪贴板粘贴、URL 提取（网页剪报）、文件导入、音视频转换五种来源
-- **收藏功能**：快速标记重要笔记
-- **AI智能**：AI智能建议、关键词提取和摘要生成
-
-### 🎬 视频转笔记（v2.0.0 新增）
-
-拥有高精的识别准确度和迅速的离线转录，快速读取教程视频、学习视频、会议录音里的内容，做出整理生成笔记，之后你可以继续使用茜茜 Agent 进一步处理，让学习和工作永远快人一步！
-
-- **一站式转换**：粘贴视频链接或选择本地音视频文件，自动完成 下载 → 音频提取 → 本地转录 → AI 格式化整理，生成结构化笔记
-- **分步向导**：环境检查 → 参数确认 → 进度展示，状态一目了然；
-- **本地 whisper.cpp 转录**：三档开源 Whisper 模型按需选用，根据内存自动推荐档位，音视频转录完全在本地离线完成
-- **内容优化强度三档**：高保真的结构优化 / 平衡 / 逐字稿，配合关键时间戳开关；逐字稿档可完全离线运行
-- **工具全自动管理**：支持一键安装、卸载与一键更新
-- **多语言识别**：自动检测或手动指定音频语言
-
-> 💡 **提醒**
-> - 首次使用会按需下载 ffmpeg / yt-dlp / whisper.cpp 等引擎工具与所选 Whisper 模型，需要一定磁盘空间和网络时间，请保持网络畅通
-> - 转录在本地进行，音频内容不会上传；「高保真 / 平衡」档的格式化整理会经由你在应用内配置的 AI 服务商处理
-> - 转录速度取决于本机 CPU 性能与模型档位，长视频建议先用 base 档快速体验
-> - macOS 首次启动 whisper-cli 等工具如被系统安全机制拦截，请在「系统设置 → 隐私与安全性」中允许
-
-### 🤖 Cici（茜茜）智能 Agent 助手
-
-- **对话式 AI 助手**：基于你的笔记知识库进行智能问答
-- **ReAct 推理引擎**：AI 通过「思考→行动→观察」循环，自动完成复杂任务
-- **21 个自动化技能**：
-
-  | 类别    | 技能 |
-  |-------|------|
-  | 🔍 搜索 | 关键词搜索、标题搜索、向量语义搜索 |
-  | 📖 读取 | 读取笔记内容、获取笔记格式 |
-  | ✏️ 编辑 | 编辑笔记内容、修改基本信息 |
-  | ➕ 创建  | 新建笔记、网页剪报（从 URL 自动抓取创建） |
-  | 🗑️ 删除 | 删除笔记 |
-  | 🔀 合并 | 合并多篇笔记 |
-  | 📊 列表 | 最近笔记、分类浏览、标签浏览 |
-  | 💬 问答 | 基于笔记内容的智能问答 |
-  | ✨ 改写  | 改写润色笔记内容 |
-  | 📋 总结 | 自动总结提炼核心内容 |
-  | 🔑 关键词 | 自动提取关键词 |
-  | 📂 打开 | 直接打开目标笔记 |
-
-- **工具执行日志**：实时展示 AI 的每一步操作，透明可追溯
-
-### 🧠 智能记忆系统
-
-- **自动记忆提取**：从对话中自动提取用户偏好、事实和经验总结
-- **触发机制**：关键词即时触发 + 每 5 轮对话批量触发
-- **记忆类型**：用户画像 (profile)、事实 (fact)、经验 (experience)
-- **记忆注入**：AI 推理时按需注入相关记忆，提供个性化服务
-- **置信度衰减**：基于访问时间自动衰减的遗忘策略，过期自动清理
-
-### 🔎 向量语义搜索
-
-- **ChromaDB 向量数据库**：本地持久化存储
-- **ONNX Embedding**：模型本地运行
-- **内置开源文本嵌入模型**：Google DeepMind 推出的开源轻量级文本嵌入模型`embeddinggemma-300m`
-- **混合搜索**：关键词 + 语义搜索，使用 RRF 算法融合结果
-- **自动索引**：笔记保存时自动分块向量化索引
-- **富文本支持**：Quill Delta JSON 自动提取纯文本索引
-
-### 🎨 用户体验
-
-- **深色/浅色主题**：完整的主题系统，支持自动跟随系统
-- **响应式设计**：桌面端完美适配，支持平板模式
-- **引导流程**：新用户快速上手配置 AI 提供商
-- **全局快捷键**：`Cmd/Ctrl+Shift+F` 全局搜索、`Cmd/Ctrl+O` 文件导入
-- **剪贴板智能**：自动识别粘贴内容中的 URL，一键提取网页正文
-- **文件拖放**：直接拖拽文件到应用导入
-
-### 🔌 开放扩展
-
-- **多 AI 提供商**：DeepSeek、OpenAI、Claude (Anthropic)、百炼、智谱、百度、混元、Kimi、火山、Ollama (本地)、自定义兼容 API
-- **MCP 协议支持**：兼容 Model Context Protocol
-- **CLI 命令行工具**：支持终端操作笔记
-
-## 📸 界面预览
-
-### 主界面 - 笔记列表和编辑器
-
-![主界面](.github/images/opennotemain.png)
-
-### Cici（茜茜）智能 Agent 助手面板
-
-![Cici智能助手面板](.github/images/cici_assistant_panel.png)
-
-### 深色主题效果
-
-![深色主题](.github/images/dark_theme.png)
-
-### 类目管理
-
-![类目](.github/images/category.png)
-
-### 设置面板
-
-![设置面板](.github/images/settings_panel.png)
-
-### 音视频转录
-![音视频转录设置面板](.github/images/video_transcription.png)
-![音视频转录流程](.github/images/voice_recognition.png)
-![音视频转录结果](.github/images/voice_recognition_result.png)
-
-## 🚀 快速开始
-
-### 系统要求
-
-- arm64: **macOS** 12.0+
-- x86_64: **macOS** 11+ / **Windows** 10+ / **Linux** (Ubuntu 20.04+)
-
-注：intel 架构的 macOS 系统版本低于 11 ，Q4量化嵌入模型无法使用。
-
-### 安装
-
-1. 从 [Releases](https://github.com/The-Flash-7/open-note/releases) 下载对应平台的安装包
-2. 安装并启动应用
-3. 按照引导完成 AI 提供商配置
-4. 首次启动会自动初始化文本嵌入向量服务
-
-### AI 服务商配置
-
-OpenNote 预设支持多种 AI 服务商，开箱即用：
-
-| 服务商                           | 类型 | 说明 |
-|-------------------------------|------|------|
-| [DeepSeek](https://platform.deepseek.com/) | 云端 | DeepSeek V4 Flash / V4 Pro |
-| [OpenAI](https://platform.openai.com) | 云端 | GPT-5.5 / GPT-5.4 / GPT-5.3 / GPT-5.2 / GPT-4o / GPT-4 / GPT-3.5 |
-| [阿里云百炼 Token Plan](https://bailian.console.aliyun.com/) | 云端 | Qwen / GLM / MiniMax / DeepSeek 等多模型 |
-| [阿里云百炼 Coding Plan](https://bailian.console.aliyun.com/) | 云端 | Qwen3 Coder / GLM / Kimi / MiniMax 等编程优化模型 |
-| [火山方舟 Coding Plan](https://www.volcengine.com/activity/codingplan) | 云端 | 豆包 Seed / MiniMax / GLM / DeepSeek / Kimi 等 |
-| [腾讯混元](https://cloud.tencent.com/product/tokenhub) | 云端 | Lite / Standard / Pro / Turbo |
-| [火山豆包](https://www.volcengine.com/product/doubao) | 云端 | Doubao Pro 32K / Lite 32K / Pro 128K |
-| [智谱 GLM Coding Plan](https://bigmodel.cn/glm-coding) | 云端 | GLM-5.1 / GLM-5-Turbo / GLM-4.7 等编程优化模型 |
-| [智谱 GLM](https://open.bigmodel.cn/) | 云端 | GLM-4 / GLM-4-Flash / GLM-4-Plus / GLM-3-Turbo |
-| [百度千帆](https://cloud.baidu.com/product-s/qianfan_home) | 云端 | ERNIE-Bot-4 / ERNIE-Bot / ERNIE-Bot-Turbo |
-| [Moonshot (Kimi)](https://platform.moonshot.cn/) | 云端 | Moonshot-v1 8K / 32K / 128K |
-| [Claude (Anthropic)](https://console.anthropic.com/) | 云端 | Claude 3.5 Sonnet / Claude 3.5 Haiku / Claude 3 Opus |
-| [Ollama](https://ollama.com/) | 本地 | Llama 3 / Llama 2 / Mistral / CodeLlama / Qwen 2 等 |
-| 完全自定义                         | 云端/本地 | 兼容 OpenAI API 格式的任何服务，可自定义厂商、URL 和模型 |
-
-注：本预设列表无模型能力排名的含义
-
-## 📦 技术栈
-
-| 类别                | 技术                                                       |
-|-------------------|----------------------------------------------------------|
-| **框架**            | Flutter 3.11.5+ (Dart)                                   |
-| **状态管理**          | Provider                                                 |
-| **数据存储**          | SQLite 数据库                                               |
-| **AI 服务**         | OpenAI 兼容 API / Anthropic / Ollama 等                     |
-| **向量数据库**         | ChromaDB (Embedding 服务)                                  |
-| **RAG Embedding** | ONNX Runtime (本地) 开源`embeddinggemma-300m`文本嵌入模型          |
-| **媒体引擎 / 转录**     | FFmpeg · yt-dlp · whisper.cpp（本地离线推理）                  |
-| **编辑器**           | flutter_quill, markdown_editor_plus, flutter_code_editor |
-| **Python 服务**     | FastAPI, Uvicorn, ChromaDB, ONNX Runtime                 |
-| **CI/CD**         | GitHub Actions                                           |
-| **打包**            | PyInstaller (Python), Flutter Build (应用)                 |
-
-## 📂 项目结构
-
-```
-open-note/
-├── lib/                          # Flutter 源代码
-│   ├── models/                   # 数据模型
-│   │   ├── note.dart             # 笔记模型
-│   │   ├── category.dart         # 分类模型
-│   │   ├── tag.dart              # 标签模型
-│   │   ├── chat_message.dart     # 聊天消息模型
-│   │   ├── agent_memory.dart     # Agent 记忆模型
-│   │   └── ai_provider_config.dart  # AI 提供商配置
-│   ├── providers/                # 状态管理
-│   │   ├── notes_provider.dart
-│   │   ├── settings_provider.dart
-│   │   ├── theme_provider.dart
-│   │   ├── tags_provider.dart
-│   │   ├── category_provider.dart
-│   │   ├── knowledge_base_provider.dart
-│   │   ├── memory_settings_provider.dart
-│   │   └── background_summary_provider.dart
-│   ├── screens/                  # 主屏幕
-│   │   ├── home_screen.dart      # 主页
-│   │   └── editor_screen.dart    # 编辑器
-│   ├── services/                 # 核心服务
-│   │   ├── ai_service.dart       # AI API 调用
-│   │   ├── cici_agent.dart       # Cici Agent
-│   │   ├── react_engine.dart     # ReAct 推理引擎
-│   │   ├── memory_extractor.dart # 记忆提取
-│   │   ├── vector_store.dart     # 向量存储
-│   │   ├── semantic_search.dart  # 语义搜索
-│   │   ├── sqlite_database_service.dart  # SQLite 数据库
-│   │   ├── python_service_manager.dart # Python 服务管理
-│   │   ├── skills/               # 技能系统
-│   │   │   ├── skill_registry.dart
-│   │   │   ├── skill_executor.dart
-│   │   │   └── skills/           # 21 个具体技能实现
-│   │   ├── media/                # 媒体引擎（下载·转录·工具管理）
-│   │   └── prompts/              # AI 提示词模板
-│   ├── widgets/                  # UI 组件 (100+)
-│   │   ├── ai/cici/              # Cici AI 助手面板
-│   │   ├── editors/              # 4 种编辑器组件
-│   │   ├── media_import/         # 视频转笔记分步向导
-│   │   ├── category/             # 分类相关组件
-│   │   ├── navigation/           # 导航组件
-│   │   ├── onboarding/           # 新用户引导
-│   │   └── ...
-│   ├── theme/                    # 主题和设计令牌
-│   └── utils/                    # 工具类
-├── embedding_service/            # 向量嵌入服务
-│   ├── main.py                   # FastAPI 入口
-│   └── embedding/                # Embedding 和向量搜索
-├── assets/                       # 静态资源
-│   ├── fonts/                    # 字体 (JetBrains Mono, Noto Sans SC)
-│   ├── images/                   # 图片资源
-│   └── svg/                      # SVG 图标
-├── scripts/                      # 构建脚本
-├── docs/                         # 项目文档
-├── macos/ windows/ linux/        # 平台原生代码
-├── packages                      # 扩展工具
-│   ├── open-note-core/           # 扩展工具核心包
-│   ├── open-note-mcp/            # mcp 服务器
-│   └── open-note-cli/            # cli 终端工具
-└── .github/workflows/            # CI/CD 配置
-```
-
-## 开发指南
-[开发指南](DEV_GUIDE.md)
-
-## 🤝 贡献
-
-欢迎提交 Issue 和 Pull Request！
-
-## 📄 许可证
-
-本项目采用 **MIT License** 和 **Apache License 2.0** 双许可证。
-你可以选择其中任一许可证的条款来使用本项目。
-
-- 详见 [LICENSE-MIT](LICENSE-MIT)
-- 详见 [LICENSE-APACHE](LICENSE-APACHE)
-
-## 🙏 致谢
-
-OpenNote 的「视频转笔记」能力建立在以下优秀开源项目之上，谨向各项目的开发者与社区致以诚挚感谢：
-
-- [FFmpeg](https://ffmpeg.org/) — 音视频处理领域的事实标准多媒体框架，本应用的音频提取能力依赖它
-- [yt-dlp](https://github.com/yt-dlp/yt-dlp) — 功能强大的视频下载命令行工具，支撑各大视频平台的链接解析与媒体下载
-- [whisper.cpp](https://github.com/ggml-org/whisper.cpp) — Georgi Gerganov 开发的高性能 Whisper C/C++ 推理实现，让语音识别得以在本地设备上离线运行
-- [OpenAI Whisper](https://github.com/openai/whisper) — Whisper 开源语音识别模型，本应用使用的 GGML 格式模型文件来自 [ggerganov/whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp) Hugging Face 仓库
+<p align="center">
+  <sub>macOS · Windows · Linux &nbsp;&nbsp;|&nbsp;&nbsp; 本地 SQLite &nbsp;&nbsp;|&nbsp;&nbsp; 中文 / English</sub>
+</p>
 
 ---
 
-**OpenNote** - 不是记笔记，而是用笔记。
+## 一分钟了解 OpenNote
+
+OpenNote 不是「聊天框旁边放一个笔记列表」。
+
+它把笔记、任务、记忆、技能和自动化放进同一份本地 SQLite 数据库，让 Cici 在真实的工作区里
+检索、引用、整理和执行。问答模式只读、逐段引用；Agent 模式可以动手改笔记、建任务、调工具。
+需要模型时，才调用你选择的服务商。
+
+| 能力 | 你得到什么 |
+|---|---|
+| **笔记工作区** | Markdown / 纯文本 / 代码三种格式，分类、标签、收藏、回收站、全文搜索、图片附件、PDF 导出 |
+| **问答模式** | 只读访问本地笔记，先检索再回答，逐段标注来源；没有可靠依据时明确说明缺口 |
+| **Agent 模式** | 原生工具调用、需求契约、上下文压缩、多 Agent 委派；高风险操作先确认 |
+| **本地知识库** | FTS5 中文二元组 + 本地向量 + RRF 融合，引擎不可用时自动降级为全文检索 |
+| **技能与扩展** | 兼容 Agent Skills 的 `SKILL.md` 包、ZIP 导入、标签筛选、插件与 MCP |
+| **自动化** | 从笔记和对话识别时间承诺，生成待办、提醒与日历事件；支持定时 / 事件 / 关键词触发 |
+| **音视频转笔记** | 链接或本地文件 → 本地 whisper.cpp 转录 → AI 结构化整理，全过程可视化 |
+| **全平台** | Flutter 原生编译，桌面端与移动端共用同一套数据模型和内核 |
+
+## 界面
+
+> 以下均为 macOS 端的真实完整窗口截图，Windows / Linux 的
+> 标题栏和窗口控件布局略有差异。
+
+### 笔记工作区
+
+<p align="center">
+  <img src="docs/images/workspace.png" alt="OpenNote 笔记工作区：分类、搜索、Markdown 预览" width="100%">
+</p>
+
+- **三种格式**：Markdown 实时预览、纯文本、带语法高亮的代码编辑器；表格、代码块、引用和
+  本地图片都能正确渲染。
+- **找得到**：标题 / 内容搜索、分类树、标签、收藏、回收站；左侧列表会随关键词即时过滤。
+- **写得顺**：打开即编辑，自动保存；顶部直接切换格式、分类和标签。
+- **带得走**：单篇笔记导出 PDF。macOS 走 WebKit 原生排版，Windows / Linux / iOS / Android
+  使用内置 Dart 分页渲染，保留表格、代码块、列表、引用与本地图片。
+- **图片来源**：工具栏插入、拖拽、本地图片路径、网络图片链接都可以进入 Markdown；macOS
+  还支持从 Finder 复制图片文件和直接粘贴截图。图片会复制到笔记附件目录，断网也能看。
+
+### 问答模式：只读，且可溯源
+
+<p align="center">
+  <img src="docs/images/ask.png" alt="OpenNote 问答模式：学习材料、学习动作与逐段引用" width="100%">
+</p>
+
+问答模式不是「换个提示词聊天」。它把当前笔记作为**学习材料**，只允许读取本地知识库：
+
+- **只读边界**：不创建、不修改、不删除笔记；界面会明确标注「只读模式 · 不会修改任何笔记」。
+- **先检索，再回答**：回答前先取回相关原文，正文中的事实段落标注 `[S#]` 来源，右侧「学习台」
+  同步列出本次引用。
+- **没有依据就说没有**：开启「仅依据笔记」后，系统会先核对引用覆盖；找不到可靠来源时直接
+  说明缺口，不补一段看起来合理的话。
+- **学习动作**：梳理最近所学、从笔记出题、串联相关概念、复习薄弱点；也可以对当前材料做
+  梳理、自测和关联。
+- **模式与会话一起保存**：切回 Agent 不会丢上下文，切换模式也不会清空对话。
+
+### Agent Harness：真的能动手
+
+<p align="center">
+  <img src="docs/images/agent.png" alt="OpenNote Agent 模式：可读写笔记、调用工具" width="100%">
+</p>
+
+Cici 的内核是一套完整的 Agent Harness，而不是「让模型输出 JSON，再猜它想调用什么」：
+
+- **原生工具调用**：OpenAI 兼容、Anthropic、Ollama 各走各的 `tools` 协议，流式拼接工具调用，
+  不解析自由文本 JSON，也没有硬编码的最大推理步数。
+- **需求契约**：每轮先把用户消息整理成目标、交付物、硬约束与歧义，再开始执行；契约在整轮
+  运行中固定，长对话不漂移。
+- **上下文工程**：Token 预算、滚动摘要、保真压缩、工具结果外置、按需注入；压缩时优先保留
+  约束和近期上下文。
+- **工具可审计**：每次调用都有状态、输入与结果；高风险工具（删除、写入、命令、脚本）默认
+  需要人工确认。
+- **多 Agent**：会议、研究、写作、学习、计划、知识管家等专家通过 `delegate_to_agent` 隔离
+  委派，深度与预算受限。
+- **沉浸式模式**：`⌘⇧A` 进入全屏 Agent；`⌘K` 打开命令面板；输入框 `/` 直接调用技能或压缩
+  会话。
+
+### 技能、插件与 MCP
+
+<p align="center">
+  <img src="docs/images/skills.png" alt="OpenNote 技能中心：内置技能、标签、启停与导入" width="100%">
+</p>
+
+- **兼容 Agent Skills**：一个技能就是一个目录，包含 `SKILL.md`、`references/` 和 `scripts/`；
+  先暴露名称与描述，正文和资源按需加载，避免一次性塞满上下文。
+- **开箱可用**：会议纪要、深度研究、知识园丁、长文写作、学习卡、翻译润色、周复盘等技能；
+  可以启停、搜索、按标签筛选、导入 ZIP、在界面里新建，也可以导出分享。
+- **技能是流程，不是换皮函数**：写作规范、检查清单、领域步骤和可选脚本都放在技能里；模型
+  负责判断何时调用，工具只负责原子能力。
+- **插件声明式扩展**：`plugin.json` 可以贡献 HTTP 工具、命令工具、MCP 服务和技能。
+- **MCP 双向连接**：既可以把 OpenNote 作为 MCP Server 接给其他客户端，也可以在 OpenNote
+  里接入外部 MCP 服务。
+
+### 任务、自动化与长期记忆
+
+OpenNote 会从笔记和对话里识别时间承诺，把「下周跟进一下」变成可执行的待办；也可以自己
+创建定时、事件或关键词触发的自动化：
+
+- **任务与提醒**：待办、截止时间、优先级、完成状态；到期提醒可接入系统通知与日历。
+- **自动化**：定时 / 事件 / 关键词触发，应用内调度器负责补跑和记录，运行历史可展开查看日志。
+- **四层记忆**：Working / Episodic / Semantic / Procedural，分别承载当前上下文、事件经历、
+  稳定事实和经验套路。
+- **可整理、可审计**：记忆中心支持查看、搜索、修改和忘记；置信度与重要度可见，重复内容会
+  被合并，经验来自可追溯的复盘而不是「模型自己觉得」。
+
+### 音视频转笔记
+
+<p align="center">
+  <img src="docs/images/media-import.png" alt="OpenNote 音视频转笔记：本地引擎检测与转录" width="100%">
+</p>
+
+<p align="center">
+  <sub>深色模式下的音视频导入：本地引擎、版本与加速状态一目了然</sub>
+</p>
+
+- **一站式**：粘贴视频 / 播客链接，或选择本地音视频文件；下载、抽音频、本地转录、AI 结构化
+  整理一次完成。
+- **本地转录**：使用 whisper.cpp，音频不离开本机；支持自动检测或手动指定识别语言。
+- **工具自动管理**：自动检测 `ffmpeg`、`yt-dlp`、`whisper.cpp` 与模型，支持一键安装、更新
+  和卸载；截图里能看到实际版本与 Metal / VideoToolbox 加速状态。
+- **整理强度可选**：高保真结构优化 / 平衡 / 逐字稿；逐字稿模式可以完全离线。
+- **结果可继续加工**：生成的是普通笔记，摘要、正文和附件都在本地，可以继续让 Cici 总结、
+  出题或拆成待办。
+
+### 外观与桌面体验
+
+<p align="center">
+  <img src="docs/images/command-palette.png" alt="OpenNote 命令面板" width="100%">
+</p>
+
+<p align="center">
+  <sub>深色模式 · <code>⌘K</code> 搜索笔记、直接提问或跳转功能</sub>
+</p>
+
+<p align="center">
+  <img src="docs/images/settings.png" alt="OpenNote 外观与语言设置" width="100%">
+</p>
+
+<p align="center">
+  <sub>跟随系统 / 浅色 / 深色，中文 / English，字号缩放与动效偏好</sub>
+</p>
+
+- **原生桌面窗口**：macOS 使用原生红黄绿交通灯；Windows / Linux 使用应用自绘标题栏，支持
+  拖动、最小化、最大化、还原和关闭。
+- **菜单栏（macOS）**：常驻菜单栏图标 + 浮层，随手记、录音、实时转录不用切回主窗口。
+- **专注模式**：沉浸式 Agent 隐藏侧栏和笔记列表，把整块窗口留给对话。
+- **可访问性**：减少动效、字号缩放、显示思考过程；浅色与深色主题都按同一套设计令牌实现。
+
+### 安全与隐私
+
+<p align="center">
+  <img src="docs/images/security.png" alt="OpenNote Agent 与安全设置：工具确认、预算、网络与本地命令" width="100%">
+</p>
+
+- **Key 只进本地保险库**：API Key 使用 AES-GCM 加密保存，密钥文件权限 `0600`，不写入笔记、
+  日志或设置 JSON。
+- **默认谨慎**：工具按风险分级；删除、文件写入、命令执行、脚本默认需要确认；自动化里默认
+  拒绝高风险操作。
+- **不可信内容隔离**：网页、文件、工具输出和技能资源都带来源标签，作为资料处理，不升级为
+  指令；提示词注入会触发启发式检测。
+- **本地命令默认关闭**：必须在设置里显式开启，且每次调用仍需确认；路径和命令都有白名单。
+- **数据边界清楚**：除你配置的模型服务商外，OpenNote 不把笔记上传到自己的服务器；本地 RAG
+  和转录都在本机完成。
+
+## 快速开始
+
+### 环境
+
+- Flutter **3.41+** / Dart **3.11+**
+- macOS、Windows、Linux、iOS 或 Android 的 Flutter 开发环境
+- 可选：Python **3.10+**（本地引擎、CLI、MCP）
+
+### 从源码运行
+
+```bash
+git clone https://github.com/The-Flash-7/open-note.git
+cd open-note
+flutter pub get
+flutter --no-version-check run -d macos
+```
+
+首次启动按引导选择服务商：DeepSeek / OpenAI / Anthropic / Ollama / 自定义 OpenAI 兼容服务。
+填入 API Key 后即可使用；Key 只会进入本地加密保险库。
+
+### 构建
+
+```bash
+# macOS
+flutter build macos --release
+
+# iOS
+flutter build ios --release --no-codesign
+
+# Android
+flutter build apk --release
+
+# Windows / Linux
+flutter build windows --release
+flutter build linux --release
+```
+
+iOS 真机安装可用 `./scripts/install_ios.sh`；Android 需要先在 Android Studio 中安装对应 SDK。
+
+### 本地引擎（可选）
+
+RAG 的向量、文档解析与重排由 `engine/` 提供。没有引擎时，App 会自动降级为 FTS5 全文检索，
+笔记与 Agent 仍可用。
+
+```bash
+cd engine
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+python main.py --port 8765 --token dev-token \
+  --model-dir "$HOME/Library/Application Support/net.zsdn.opennote/models/embedding-gemma/fp16"
+```
+
+开发模式会自动发现 `./engine/main.py`；打包版从数据目录的 `engine/opennote-engine` 启动。
+构建单文件引擎使用 `scripts/build_engine.sh`。
+
+### 开发检查
+
+```bash
+./scripts/check.sh
+```
+
+它会运行 Flutter 测试、静态分析和 Python 包的 `unittest`。只跑 Python 包测试：
+
+```bash
+python3 -m unittest discover -s packages/tests
+```
+
+## CLI 与 MCP
+
+三个 Python 包与 App 共用 **schema v3**，可以直接读写同一份 `opennote.db`：
+
+| 包 | 用途 |
+|---|---|
+| [`open-note-core`](packages/open-note-core) | 数据模型、SQLite 存储、搜索与任务逻辑 |
+| [`open-note-cli`](packages/open-note-cli) | 终端命令 `opennote` |
+| [`open-note-mcp`](packages/open-note-mcp) | stdio MCP Server |
+
+```bash
+pip install open-note-cli open-note-mcp
+opennote --version
+opennote note search "会议"
+opennote task add "跟进设计稿" --due "2026-12-04 18:00"
+opennote db stats --json
+```
+
+CLI 支持 `note list/search/show/create/edit/delete/restore`、`task list/add/done`、
+`memory list`、`skill list`、`automation list`、`db path/stats`。所有列表和详情都支持 `--json`，
+`--db` 与 `--json` 放在子命令前后都可以，适合脚本和自动化调用。
+
+MCP Server 通过 stdio 暴露 **16 个工具**、**2 个资源**和 `weekly_review` 提示模板：
+
+```json
+{
+  "mcpServers": {
+    "open-note": {
+      "command": "open-note-mcp",
+      "args": ["--db", "/Users/you/Library/Application Support/net.zsdn.opennote/opennote.db"]
+    }
+  }
+}
+```
+
+完整参数、工具列表和 Python 版本兼容性见
+[packages/open-note-mcp](packages/open-note-mcp/README.md)。CLI / MCP 当前版本为 **0.4.0**，
+依赖 `mcp>=1.0,<2`，与 App 的 schema v3 保持同步。
+
+## 数据与隐私
+
+### 数据放在哪里
+
+| 平台 | 默认目录 |
+|---|---|
+| macOS | `~/Library/Application Support/net.zsdn.opennote/` |
+| Windows | `%APPDATA%/net.zsdn.opennote/` |
+| Linux | `~/.local/share/net.zsdn.opennote/` |
+
+主数据库为 `opennote.db`，附件、媒体、引擎和密钥保险库都在同一数据目录下。数据库是普通
+SQLite 文件，可直接备份、迁移或用 CLI 读取。
+
+### 升级与兼容
+
+- 打开 2.x 数据库时做增量迁移：补列、建表、迁移旧记忆，不删除旧笔记。
+- 旧版明文 API Key 首次加载时迁移到加密保险库，并从设置 JSON 移除。
+- 媒体工具复用旧版 `ffmpeg` / `yt-dlp` / `whisper`，避免重复下载。
+- CLI / MCP 与 App 共用 schema v3；升级 App 前建议先用 `opennote db stats` 确认数据库可读。
+
+## 架构
+
+```mermaid
+flowchart LR
+  UI["Flutter UI<br/>笔记 · 任务 · 技能 · 自动化 · 设置"] --> H["Agent Harness<br/>契约 · 上下文 · 工具循环 · 子 Agent"]
+  H --> P["模型服务商<br/>OpenAI 兼容 / Anthropic / Ollama"]
+  H --> T["扩展层<br/>Skills · Plugins · MCP"]
+  H --> R["本地知识库<br/>FTS5 + 向量 + RRF"]
+  H --> M["分层记忆<br/>Working / Episodic / Semantic / Procedural"]
+  R --> DB["SQLite v3"]
+  M --> DB
+  T --> DB
+```
+
+- **UI**：Flutter 单代码库，桌面与移动端共用状态、主题和交互组件。
+- **Harness**：模型原生工具调用、需求契约、Token 预算、滚动摘要、压缩与工具结果外置。
+- **知识库**：结构感知分块、FTS5 中文二元组、本地 ONNX 向量、RRF 融合和引用编号。
+- **扩展**：技能三级渐进披露、声明式插件、MCP 客户端 / 服务端。
+- **存储**：SQLite WAL + FTS5 + schema v3；所有核心数据本地可读、可迁移。
+
+更详细的分层、协议和设计取舍见 [架构设计](docs/ARCHITECTURE.md)。
+
+## 版本
+
+| 组件 | 当前版本 |
+|---|---|
+| Flutter 应用 | `3.2.14+46` |
+| open-note-core | `0.4.0` |
+| open-note-cli | `0.4.0` |
+| open-note-mcp | `0.4.0` |
+| SQLite schema | `v3` |
+
+3.2.14 的图片粘贴修复、3.2.13 的界面调整与 3.2.12 的相对时间修复见
+[CHANGELOG.md](CHANGELOG.md)。Python 包从
+0.3.2 升级到 0.4.0 的修复、兼容性变化和验证记录见 [packages/CHANGELOG.md](packages/CHANGELOG.md)。
+
+## 项目结构
+
+```text
+lib/             Flutter UI、Agent、存储与服务
+engine/          本地 Python 引擎（RAG / 解析 / 重排）
+packages/        open-note-core / cli / mcp 三个 Python 包
+macos/ ios/      Apple 平台原生工程
+android/ windows/ linux/
+docs/            架构、技能、插件与设计文档
+scripts/         构建、检查、发布与真机安装脚本
+test/            Flutter 测试
+```
+
+## 文档
+
+- [架构设计](docs/ARCHITECTURE.md)
+- [技能包格式](docs/SKILLS.md)
+- [扩展与插件开发](docs/PLUGIN_DEVELOPMENT.md)
+- [插件与 MCP 速查](docs/PLUGINS.md)
+- [Python 包维护与发布](packages/README.md)
+- [Flutter 变更日志](CHANGELOG.md)
+- [Python 包更新日志](packages/CHANGELOG.md)
+
+## 参与贡献
+
+欢迎提交 Issue 和 Pull Request。提交前请先运行 `./scripts/check.sh`；涉及 Python 包行为的
+改动，请在 `packages/tests/` 补对应测试。安全相关问题请不要公开贴出利用细节，请通过 GitHub 账号
+[@The-Flash-7](https://github.com/The-Flash-7) 联系维护者。
+
+如果 OpenNote 对你有帮助，欢迎点一个 Star，或把使用体验写成 Issue 告诉我们。
+
+## License
+
+[MIT](LICENSE-MIT) OR [Apache-2.0](LICENSE-APACHE)。Copyright © 2026 litongshuai.
