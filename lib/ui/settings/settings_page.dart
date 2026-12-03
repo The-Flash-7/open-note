@@ -1,5 +1,5 @@
 // Copyright (c) 2026 litongshuai
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Apache-2.0
 
 import 'dart:async';
 import 'dart:io';
@@ -1330,7 +1330,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
               const SizedBox(height: 12),
               Text(
-                '跨平台 · 可扩展 · 开源许可 MIT / Apache-2.0',
+                '跨平台 · 可扩展 · 开源许可 Apache-2.0',
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
                   color: context.palette.textTertiary,
                 ),

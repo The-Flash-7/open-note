@@ -3,7 +3,7 @@ name = "open-note-mcp"
 version = "0.4.0"
 description = "OpenNote MCP server — notes, tasks, memory and automations for MCP clients"
 readme = "README.md"
-license = "MIT OR Apache-2.0"
+license = "Apache-2.0"
 requires-python = ">=3.10"
 authors = [{name = "litongshuai", email = "litongshuai.leader@qq.com"}]
 keywords = ["opennote", "notes", "mcp", "model-context-protocol", "agent", "sqlite"]

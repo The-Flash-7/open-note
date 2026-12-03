@@ -1,5 +1,5 @@
 // Copyright (c) 2026 litongshuai
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Apache-2.0
 
 import 'package:flutter/widgets.dart';
 
@@ -342,7 +342,7 @@ class AppLocalizations {
         "OpenNote puts notes, retrieval, memory, tasks and automation behind an auditable Agent Harness.",
     "模型通过原生工具调用操作本地数据；高风险动作需要你的确认。":
         "Models operate on local data through native tool calls. High-risk actions need your approval.",
-    "开源许可：MIT / Apache-2.0": "Open source: MIT / Apache-2.0",
+    "开源许可：Apache-2.0": "Open source: Apache-2.0",
     "支持任意 OpenAI 兼容接口或 Anthropic 接口。":
         "Works with any OpenAI-compatible or Anthropic endpoint.",
     "OpenAI 兼容（/chat/completions）": "OpenAI compatible (/chat/completions)",

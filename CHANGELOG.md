@@ -7,6 +7,16 @@
 
 变更类型：新增（新功能）、变更（对现有功能的更改）、弃用（即将移除的功能）、移除（已移除的功能）、修复（任何 bug 修复）、安全（漏洞修复或安全改进）
 
+## 未发布
+
+### 许可证
+
+- 项目由 `MIT OR Apache-2.0` 双许可改为 **Apache-2.0** 单许可，避免下游选择 MIT
+  后绕过 NOTICE 和修改声明要求。
+- 新增 `NOTICE`、`TRADEMARK.md`、`THIRD_PARTY_NOTICES.md`、`licenses/`，并补充字体
+  OFL 与 Feather 图标的 MIT 声明。
+- 安装协议同步改为 Apache-2.0，并明确 OpenNote 名称和图标不随代码许可授权。
+
 ## 3.2.14 — Markdown 图片粘贴修复
 
 ### 编辑器

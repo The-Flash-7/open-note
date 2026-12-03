@@ -1,5 +1,5 @@
 // Copyright (c) 2026 litongshuai
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Apache-2.0
 
 /// Bundled skills. They are copied into the user's skills directory on first
 /// launch so they can be inspected, edited, disabled or exported. Only the

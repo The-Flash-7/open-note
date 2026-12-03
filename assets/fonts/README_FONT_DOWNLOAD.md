@@ -128,10 +128,17 @@ flutter build windows
 
 ## 字体版权说明
 
-- **Noto Sans SC**: 由Google开发，开源免费使用（Apache License 2.0）
-- **JetBrains Mono**: 由JetBrains开发，开源免费使用（Apache License 2.0）
+这些字体是独立的字体软件，**不随 OpenNote 的 Apache-2.0 许可证授权**：
 
-两款字体均可自由用于商业和个人项目。
+- **Noto Sans SC**: Copyright 2014-2021 Adobe, Reserved Font Name "Source"，SIL OFL 1.1
+- **Noto Emoji**: Copyright 2013 Google LLC，SIL OFL 1.1
+- **JetBrains Mono**: Copyright 2020 The JetBrains Mono Project Authors，SIL OFL 1.1
+
+完整许可见 [FONT-NOTICES.md](FONT-NOTICES.md) 和
+[../../licenses/OFL-1.1.txt](../../licenses/OFL-1.1.txt)。
+
+OFL 允许商业使用和随应用分发，但不能单独销售字体本身；修改字体时必须遵守
+Reserved Font Name 规则。
 
 ---
 

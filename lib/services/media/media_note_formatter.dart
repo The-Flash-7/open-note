@@ -1,5 +1,5 @@
 // Copyright (c) 2026 litongshuai
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Apache-2.0
 
 /// Builds the visible Markdown for a media/recording note. The raw transcript
 /// is kept only as an attachment; putting it in the note made every generated

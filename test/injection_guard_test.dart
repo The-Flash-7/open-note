@@ -1,5 +1,5 @@
 // Copyright (c) 2026 litongshuai
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Apache-2.0
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_note/core/security/injection_guard.dart';

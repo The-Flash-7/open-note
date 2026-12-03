@@ -17,7 +17,7 @@
   <img alt="flutter" src="https://img.shields.io/badge/Flutter-3.41%2B-54c5f8?logo=flutter&logoColor=white">
   <img alt="python" src="https://img.shields.io/badge/Python-3.10%2B-3776ab?logo=python&logoColor=white">
   <img alt="cli and mcp" src="https://img.shields.io/badge/CLI%20%2F%20MCP-0.4.0-0b9d68">
-  <img alt="license" src="https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-0f172a">
+  <img alt="license" src="https://img.shields.io/badge/license-Apache--2.0-12a86e">
 </p>
 
 <p align="center">
@@ -401,4 +401,7 @@ test/            Flutter 测试
 
 ## License
 
-[MIT](LICENSE-MIT) OR [Apache-2.0](LICENSE-APACHE)。Copyright © 2026 litongshuai.
+[Apache-2.0](LICENSE)。Copyright © 2026 litongshuai.
+
+OpenNote 名称、Logo 和应用图标不随 Apache-2.0 授权，见 [TRADEMARK.md](TRADEMARK.md)。
+字体、图标和第三方依赖的许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

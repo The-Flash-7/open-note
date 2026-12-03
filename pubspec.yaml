@@ -91,6 +91,7 @@ flutter:
   assets:
     - assets/fonts/NotoEmoji-Regular.ttf
     - assets/images/
+    - assets/legal/
     - assets/images/tray/
     - assets/images/ai-assistant-panel/
     - assets/images/providers/

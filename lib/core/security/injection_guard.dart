@@ -1,5 +1,5 @@
 // Copyright (c) 2026 litongshuai
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Apache-2.0
 
 /// Heuristic prompt-injection detector for untrusted tool/page/skill content.
 /// It is intentionally conservative: it flags and annotates, but never strips

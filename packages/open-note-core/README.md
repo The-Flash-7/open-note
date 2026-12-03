@@ -54,4 +54,4 @@ App 仍然是 schema 迁移的权威方；`open-note-core` 的建表逻辑是防
 
 ## License
 
-MIT OR Apache-2.0。
+Apache-2.0。见 [LICENSE](LICENSE)。

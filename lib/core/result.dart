@@ -1,5 +1,5 @@
 // Copyright (c) 2026 litongshuai
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Apache-2.0
 
 /// A compact, typed result type used by tools and infrastructure code.
 /// UI-facing controllers tend to surface failures as state instead.

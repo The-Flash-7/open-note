@@ -1,5 +1,5 @@
 // Copyright (c) 2026 litongshuai
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Apache-2.0
 
 /// A deliberately small RFC 5545 subset used by automations. It avoids pulling
 /// a full calendar library while covering the common cases: daily/weekly/

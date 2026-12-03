@@ -3,7 +3,7 @@ name = "open-note-cli"
 version = "0.4.0"
 description = "OpenNote CLI — notes, tasks, memory, skills and automations from the terminal"
 readme = "README.md"
-license = "MIT OR Apache-2.0"
+license = "Apache-2.0"
 requires-python = ">=3.10"
 authors = [{name = "litongshuai", email = "litongshuai.leader@qq.com"}]
 keywords = ["opennote", "notes", "cli", "terminal", "sqlite", "agent"]

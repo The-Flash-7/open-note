@@ -1,5 +1,5 @@
 # Copyright (c) 2026 litongshuai
-# SPDX-License-Identifier: MIT OR Apache-2.0
+# SPDX-License-Identifier: Apache-2.0
 """SQLite storage for OpenNote 3.x.
 
 The Flutter app owns migrations; this module is defensive and idempotent so CLI

@@ -1,5 +1,5 @@
 # Copyright (c) 2026 litongshuai
-# SPDX-License-Identifier: MIT OR Apache-2.0
+# SPDX-License-Identifier: Apache-2.0
 """OpenNote MCP server 0.4.0.
 
 The server is a thin adapter over the same SQLite schema as the app. It never

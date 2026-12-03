@@ -3,7 +3,7 @@ name = "open-note-core"
 version = "0.4.0"
 description = "OpenNote core library — schema, storage and search shared by the app, CLI and MCP"
 readme = "README.md"
-license = "MIT OR Apache-2.0"
+license = "Apache-2.0"
 requires-python = ">=3.10"
 authors = [{name = "litongshuai", email = "litongshuai.leader@qq.com"}]
 keywords = ["opennote", "notes", "sqlite", "full-text-search", "markdown", "agent"]

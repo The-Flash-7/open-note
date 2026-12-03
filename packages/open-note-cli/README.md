@@ -85,4 +85,4 @@ App 正在运行时也可以读写。App 仍然是 schema 迁移的权威方。
 
 ## License
 
-MIT OR Apache-2.0。
+Apache-2.0。见 [LICENSE](LICENSE)。

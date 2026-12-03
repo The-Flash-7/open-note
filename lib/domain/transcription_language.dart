@@ -1,5 +1,5 @@
 // Copyright (c) 2026 litongshuai
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Apache-2.0
 
 /// Whisper's spoken-language list. The code is passed to whisper.cpp through
 /// `--language`; `auto` lets the model detect it (which is unreliable when the

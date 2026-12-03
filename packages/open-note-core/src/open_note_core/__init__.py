@@ -1,5 +1,5 @@
 # Copyright (c) 2026 litongshuai
-# SPDX-License-Identifier: MIT OR Apache-2.0
+# SPDX-License-Identifier: Apache-2.0
 """OpenNote core: one schema, shared by the Flutter app, CLI and MCP."""
 from .paths import default_db_path, candidate_db_paths
 from .storage import OpenNoteStore, SCHEMA_VERSION

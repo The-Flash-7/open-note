@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 litongshuai
-# SPDX-License-Identifier: MIT OR Apache-2.0
+# SPDX-License-Identifier: Apache-2.0
 """OpenNote local engine.
 
 The engine only does ML and document parsing. All orchestration, prompts,

@@ -1,5 +1,5 @@
 # Copyright (c) 2026 litongshuai
-# SPDX-License-Identifier: MIT OR Apache-2.0
+# SPDX-License-Identifier: Apache-2.0
 """OpenNote CLI 0.4.0 — dependency-free and schema-compatible with the app."""
 from __future__ import annotations
 

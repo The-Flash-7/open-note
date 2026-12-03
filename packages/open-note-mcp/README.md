@@ -81,4 +81,4 @@ MCP 初始化握手返回的服务器版本是 `0.4.0`；命令行 `open-note-mc
 
 ## License
 
-MIT OR Apache-2.0。
+Apache-2.0。见 [LICENSE](LICENSE)。
