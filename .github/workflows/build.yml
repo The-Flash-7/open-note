@@ -1,4 +1,4 @@
-name: CI & Linux Release
+name: CI & Desktop Release
 
 on:
   push:
@@ -107,22 +107,95 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+
+  build-macos:
+    name: Build macOS DMG
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.41.7'
+          channel: stable
+          cache: true
+
+      - name: Install create-dmg
+        run: command -v create-dmg >/dev/null || brew install create-dmg
+
+      - name: Build DMG
+        run: |
+          chmod +x scripts/package_macos_dmg.sh
+          ./scripts/package_macos_dmg.sh
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenNote-macos
+          path: dist/OpenNote*.dmg
+          if-no-files-found: error
+          retention-days: 7
+
+  build-windows:
+    name: Build Windows installer
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.41.7'
+          channel: stable
+          cache: true
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build installer
+        shell: pwsh
+        run: ./scripts/package_windows_installer.ps1
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenNote-windows
+          path: dist/OpenNote*.exe
+          if-no-files-found: error
+          retention-days: 7
+
   release:
     name: Create release
-    needs: build-linux
+    needs: [build-linux, build-macos, build-windows]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: Download Linux artifact
+      - name: Download desktop artifacts
         uses: actions/download-artifact@v4
         with:
-          name: OpenNote-linux
+          path: dist
+          merge-multiple: true
 
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
-          files: OpenNote*.deb
+          files: dist/OpenNote*
           generate_release_notes: true
           fail_on_unmatched_files: true

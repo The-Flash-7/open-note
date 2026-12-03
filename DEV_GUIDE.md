@@ -89,21 +89,60 @@ python main.py --port 8765 --token dev-token \
 
 `assets/engine/opennote-engine` 是构建产物，不提交；`assets/engine.zip` 需要提交。
 
-## Linux / Debian 打包
+## 桌面安装包
+
+版本号统一从 `pubspec.yaml` 读取。
+
+### macOS DMG
+
+```bash
+./scripts/package_macos_dmg.sh
+```
+
+产物按当前机器架构命名：
+
+```text
+dist/OpenNote-v3.2.14-mac_arm64.dmg
+dist/OpenNote-v3.2.14-mac_x86_64.dmg
+```
+
+脚本会构建本地引擎、Flutter Release、校验版本，并在本地存在 `build_assets/` 时使用
+DMG 背景和协议页。`MACOS_SIGN_IDENTITY` 可选，当前没有自动 notarization。
+
+### Windows Inno Setup
+
+```powershell
+choco install innosetup -y
+pwsh ./scripts/package_windows_installer.ps1
+```
+
+产物：
+
+```text
+dist/OpenNote-v3.2.14-windows_x86_64_setup.exe
+```
+
+需要 Git Bash 运行 `scripts/build_engine.sh`。本地存在 `build_assets/license.rtf` 时会加入
+安装协议页。
+
+### Linux / Debian
 
 ```bash
 ./scripts/build_engine.sh
 flutter build linux --release
 
+VERSION="$(awk -F'[+ ]' '/^version:/{print $2; exit}' pubspec.yaml)"
 dart pub global activate flutter_build_debian 0.0.1
 export PATH="$PATH:$HOME/.pub-cache/bin"
-flutter_build_debian build --build-version 3.2.14
+flutter_build_debian build --build-version "$VERSION"
 bash debian/rename_deb.sh
 ```
 
 产物在 `debian/packages/OpenNote-v3.2.14-linux_amd64.deb`。
 
-当前 GitHub Actions 只自动构建 Linux 包；macOS DMG 和 Windows Inno Setup 安装包流程后续单独接入。
+GitHub Actions 在 tag 或手动触发时构建三个桌面包：macOS DMG、Windows Inno Setup 安装程序和
+Linux Debian 包。CI 不包含本地 `build_assets/`，因此 DMG 使用默认布局、Windows 安装包没有
+协议页；本地打包时会自动使用这些声明文件。
 
 ## Python 包
 

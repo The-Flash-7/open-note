@@ -221,8 +221,28 @@ flutter build windows --release
 flutter build linux --release
 ```
 
-当前自动发布只覆盖 Linux；macOS DMG 和 Windows Inno Setup 安装包流程后续接入。
-iOS / Android 端暂不发布，源码也不纳入当前公开仓库。
+安装包脚本：
+
+```bash
+# macOS DMG
+./scripts/package_macos_dmg.sh
+
+# Windows Inno Setup（在 Windows PowerShell 中）
+pwsh ./scripts/package_windows_installer.ps1
+
+# Linux Debian
+./scripts/build_engine.sh
+flutter build linux --release
+VERSION="$(awk -F'[+ ]' '/^version:/{print $2; exit}' pubspec.yaml)"
+dart pub global activate flutter_build_debian 0.0.1
+export PATH="$PATH:$HOME/.pub-cache/bin"
+flutter_build_debian build --build-version "$VERSION"
+bash debian/rename_deb.sh
+```
+
+自动发布覆盖 macOS DMG、Windows Inno Setup 和 Linux Debian 包；CI 使用默认 DMG 布局，
+不包含本地 `build_assets/` 中的自定义背景和协议页。iOS / Android 端暂不发布，源码也不纳入
+当前公开仓库。
 
 ### 本地引擎（可选）
 
