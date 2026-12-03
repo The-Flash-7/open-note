@@ -106,8 +106,9 @@ dist/OpenNote-v3.2.14-mac_arm64.dmg
 dist/OpenNote-v3.2.14-mac_x86_64.dmg
 ```
 
-脚本会构建本地引擎、Flutter Release、校验版本，并在本地存在 `build_assets/` 时使用
-DMG 背景和协议页。`MACOS_SIGN_IDENTITY` 可选，当前没有自动 notarization。
+脚本会构建本地引擎、Flutter Release、校验版本，并使用仓库内 `build_assets/` 的 DMG 背景和
+协议页。背景图是 1360×1000、144 DPI（对应 680×500 pt 内容区）；窗口高度额外预留 28 pt
+标题栏，避免 Finder 裁掉底部。`MACOS_SIGN_IDENTITY` 可选，当前没有自动 notarization。
 
 ### Windows Inno Setup
 
@@ -122,8 +123,8 @@ pwsh ./scripts/package_windows_installer.ps1
 dist/OpenNote-v3.2.14-windows_x86_64_setup.exe
 ```
 
-需要 Git Bash 运行 `scripts/build_engine.sh`。本地存在 `build_assets/license.rtf` 时会加入
-安装协议页。
+需要 Git Bash 运行 `scripts/build_engine.sh`。仓库内 `build_assets/license.rtf` 会作为
+安装协议页加入。
 
 ### Linux / Debian
 
@@ -141,8 +142,8 @@ bash debian/rename_deb.sh
 产物在 `debian/packages/OpenNote-v3.2.14-linux_amd64.deb`。
 
 GitHub Actions 在 tag 或手动触发时构建三个桌面包：macOS DMG、Windows Inno Setup 安装程序和
-Linux Debian 包。CI 不包含本地 `build_assets/`，因此 DMG 使用默认布局、Windows 安装包没有
-协议页；本地打包时会自动使用这些声明文件。
+Linux Debian 包。CI 直接使用仓库内 `build_assets/`，因此 DMG 背景、EULA 和 Windows 协议页
+与本地打包保持一致。
 
 ## Python 包
 

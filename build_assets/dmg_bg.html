@@ -1,0 +1,183 @@
+<!doctype html>
+<!-- Source for build_assets/dmg_bg.png. Run from this directory:
+     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new \
+       --hide-scrollbars --allow-file-access-from-files --window-size=680,500 \
+       --force-device-scale-factor=2 --screenshot=dmg_bg.png dmg_bg.html
+     sips -s dpiWidth 144 -s dpiHeight 144 dmg_bg.png
+     The 144 DPI tag is required: Finder uses it to draw the 1360x1000 image
+     at 680x500 pt. Without it the artwork is cropped. -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 680px; height: 500px; overflow: hidden; }
+  body {
+    font-family: "PingFang SC", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    color: #103b2b;
+    background: #f6f8f2;
+    position: relative;
+    -webkit-font-smoothing: antialiased;
+  }
+  .canvas { position: absolute; inset: 0; overflow: hidden; }
+  .wash {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(58% 56% at 87% 8%, rgba(137, 224, 189, .58) 0%, rgba(137, 224, 189, 0) 68%),
+      radial-gradient(42% 50% at 5% 4%, rgba(255, 218, 177, .40) 0%, rgba(255, 218, 177, 0) 70%),
+      radial-gradient(48% 40% at 68% 100%, rgba(174, 235, 205, .45) 0%, rgba(174, 235, 205, 0) 72%),
+      linear-gradient(145deg, #fbfaf5 0%, #f4f8f1 48%, #edf7ef 100%);
+  }
+  .grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(16, 59, 43, .055) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(16, 59, 43, .055) 1px, transparent 1px);
+    background-size: 24px 24px;
+    -webkit-mask-image: radial-gradient(72% 76% at 50% 45%, #000 35%, transparent 100%);
+            mask-image: radial-gradient(72% 76% at 50% 45%, #000 35%, transparent 100%);
+    opacity: .8;
+  }
+  .ring {
+    position: absolute; border: 1px solid rgba(16, 92, 65, .10); border-radius: 50%;
+  }
+  .ring.r1 { width: 430px; height: 430px; left: 125px; top: 50px; }
+  .ring.r2 { width: 540px; height: 540px; left: 70px; top: -5px; border-color: rgba(16,92,65,.055); }
+  .grain { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .5; mix-blend-mode: multiply; pointer-events: none; }
+
+  .topbar { position: absolute; left: 36px; right: 32px; top: 33px; display: flex; align-items: center; justify-content: space-between; }
+  .brand { display: flex; align-items: center; gap: 9px; }
+  .brand img { width: 30px; height: 30px; border-radius: 8px; box-shadow: 0 5px 12px rgba(12, 71, 50, .12); }
+  .brand .name { font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
+  .brand .sep { width: 1px; height: 13px; background: rgba(16, 59, 43, .18); margin: 0 2px; }
+  .brand .micro { font-size: 7.5px; font-weight: 700; letter-spacing: .19em; color: rgba(16,59,43,.52); }
+  .badge {
+    display: flex; align-items: center; gap: 6px;
+    height: 25px; padding: 0 11px; border: 1px solid rgba(16,59,43,.14);
+    border-radius: 99px; background: rgba(255,255,255,.48);
+    color: rgba(16,59,43,.66); font-size: 8.5px; font-weight: 600; letter-spacing: .04em;
+    box-shadow: 0 1px 0 rgba(255,255,255,.65) inset;
+  }
+  .badge .dot { width: 5px; height: 5px; border-radius: 50%; background: #16aa72; box-shadow: 0 0 0 2.5px rgba(22,170,114,.13); }
+
+  .headline { position: absolute; left: 0; right: 0; top: 83px; text-align: center; }
+  .headline h1 { margin: 0; font-size: 27px; line-height: 1.28; font-weight: 650; letter-spacing: -.035em; }
+  .headline .mark { position: relative; display: inline-block; z-index: 0; }
+  .headline .mark::after {
+    content: ""; position: absolute; z-index: -1; left: -3px; right: -3px; bottom: 2px; height: 9px;
+    border-radius: 4px; background: linear-gradient(90deg, rgba(120,221,175,.18), rgba(35,181,122,.46));
+    transform: rotate(-.6deg);
+  }
+  .headline p { margin: 11px 0 0; font-size: 9.5px; font-weight: 500; color: rgba(16,59,43,.60); letter-spacing: .06em; }
+  .headline p b { font-weight: 600; color: rgba(16,59,43,.70); }
+
+  .install-label {
+    position: absolute; left: 0; right: 0; top: 198px; text-align: center;
+    font-size: 8px; font-weight: 700; letter-spacing: .22em; color: rgba(16,59,43,.38);
+  }
+  .arrow { position: absolute; left: 247px; top: 213px; width: 186px; height: 74px; overflow: visible; }
+  .arrow path { fill: none; stroke: #1a8f65; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+  .arrow .head { stroke-width: 2.5; }
+  .arrow .dot { fill: #1a8f65; stroke: none; }
+
+  .halo { position: absolute; width: 176px; height: 176px; border-radius: 50%; top: 162px; }
+  .halo.left { left: 92px; background: radial-gradient(circle, rgba(255,255,255,.74) 0%, rgba(255,255,255,0) 67%); }
+  .halo.right { left: 412px; background: radial-gradient(circle, rgba(255,255,255,.58) 0%, rgba(255,255,255,0) 67%); }
+
+  .note {
+    position: absolute; left: 72px; right: 72px; top: 353px; height: 104px;
+    border-radius: 17px; padding: 15px 18px 13px;
+    background: linear-gradient(180deg, rgba(255,255,255,.88), rgba(255,255,255,.66));
+    border: 1px solid rgba(255,255,255,.9);
+    box-shadow: 0 18px 44px rgba(21, 78, 56, .11), 0 2px 8px rgba(21,78,56,.05), 0 1px 0 rgba(255,255,255,.9) inset;
+    backdrop-filter: blur(8px);
+  }
+  .note::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    box-shadow: 0 0 0 1px rgba(16,59,43,.055) inset;
+  }
+  .note-top { display: flex; align-items: center; justify-content: space-between; }
+  .note-kicker { display: flex; align-items: center; gap: 5px; font-size: 7.5px; font-weight: 700; letter-spacing: .16em; color: #137c58; }
+  .spark { font-size: 11px; line-height: 1; color: #20b47a; }
+  .note-meta { display: flex; align-items: center; gap: 5px; font-size: 7.5px; color: rgba(16,59,43,.42); letter-spacing: .04em; }
+  .note-meta i { width: 4px; height: 4px; border-radius: 50%; background: #25a878; display: inline-block; }
+  .note-title { margin-top: 7px; font-size: 13.5px; font-weight: 600; letter-spacing: -.015em; color: #143d2e; }
+  .note-bottom { display: flex; align-items: center; gap: 5px; margin-top: 10px; }
+  .chip {
+    display: inline-flex; align-items: center; height: 19px; padding: 0 8px; border-radius: 99px;
+    background: rgba(239, 247, 240, .92); border: 1px solid rgba(16,92,65,.10);
+    font-size: 7.5px; font-weight: 600; color: rgba(16,59,43,.56); letter-spacing: .02em;
+  }
+  .chip.ai { background: #123f2e; color: #d9f4e6; border-color: #123f2e; }
+  .note-line { flex: 1; height: 1px; background: linear-gradient(90deg, rgba(16,59,43,.08), transparent); margin-left: 3px; }
+  .cursor { width: 1.5px; height: 12px; background: #1c9d6d; border-radius: 2px; margin-left: 2px; opacity: .55; }
+
+  .footer {
+    position: absolute; left: 0; right: 0; bottom: 14px; text-align: center;
+    font-size: 7px; font-weight: 600; letter-spacing: .14em; color: rgba(16,59,43,.28);
+  }
+  .sparkle { position: absolute; color: #4cc393; }
+  .sparkle.s1 { top: 79px; left: 91px; font-size: 10px; opacity: .6; }
+  .sparkle.s2 { top: 168px; right: 43px; font-size: 7px; opacity: .55; }
+  .sparkle.s3 { top: 315px; left: 44px; font-size: 6px; opacity: .5; }
+</style>
+</head>
+<body>
+<div class="canvas">
+  <div class="wash"></div>
+  <div class="grid"></div>
+  <div class="ring r1"></div>
+  <div class="ring r2"></div>
+  <svg class="grain" xmlns="http://www.w3.org/2000/svg">
+    <filter id="noise"><feTurbulence type="fractalNoise" baseFrequency=".82" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>
+    <rect width="100%" height="100%" filter="url(#noise)" opacity=".055"/>
+  </svg>
+
+  <div class="topbar">
+    <div class="brand">
+      <img src="../assets/images/app_icon@200h.png" alt="">
+      <span class="name">OpenNote</span>
+      <span class="sep"></span>
+      <span class="micro">AI NOTES</span>
+    </div>
+    <div class="badge"><span class="dot"></span>macOS · 本地优先</div>
+  </div>
+
+  <div class="headline">
+    <h1>把想法，<span class="mark">留在自己的电脑里</span>。</h1>
+    <p>Markdown 笔记 &nbsp;·&nbsp; 任务与记忆 &nbsp;·&nbsp; <b>Agent Harness</b></p>
+  </div>
+
+  <div class="install-label">拖 放 安 装</div>
+  <div class="halo left"></div>
+  <div class="halo right"></div>
+
+  <svg class="arrow" viewBox="0 0 186 74" xmlns="http://www.w3.org/2000/svg">
+    <path d="M5 44 C 18 26, 34 18, 49 27 C 65 37, 63 55, 48 59 C 33 63, 29 44, 44 34 C 62 22, 88 27, 110 39 C 130 50, 151 50, 176 36"/>
+    <path class="head" d="M164 31 L177 35.5 L167 47"/>
+    <circle class="dot" cx="5" cy="44" r="2.2"/>
+  </svg>
+
+  <div class="note">
+    <div class="note-top">
+      <div class="note-kicker"><span class="spark">✦</span>OPENNOTE · 今日笔记</div>
+      <div class="note-meta"><i></i>已保存到本地</div>
+    </div>
+    <div class="note-title">把零散的想法，整理成可以继续生长的笔记。</div>
+    <div class="note-bottom">
+      <span class="chip">Markdown</span>
+      <span class="chip">任务</span>
+      <span class="chip">长期记忆</span>
+      <span class="chip ai">✦ AI Agent</span>
+      <span class="note-line"></span>
+      <span class="cursor"></span>
+    </div>
+  </div>
+
+  <div class="sparkle s1">✦</div>
+  <div class="sparkle s2">✦</div>
+  <div class="sparkle s3">✦</div>
+  <div class="footer">OPENNOTE &nbsp;·&nbsp; LOCAL-FIRST &nbsp;·&nbsp; YOUR NOTES STAY YOURS</div>
+</div>
+</body>
+</html>

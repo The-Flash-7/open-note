@@ -64,12 +64,11 @@ media_tools/
 *.db-shm
 /OpenNote-*.dmg
 
-# Local-only helpers, release drafts and installer assets
+# Local-only helpers and release drafts
 scripts/pypi_build
 release_info.md
 /shots/
 release_script.md
-/build_assets/
 
 # Mobile is not published; keep the local source out of Git.
 /android/

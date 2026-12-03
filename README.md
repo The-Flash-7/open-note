@@ -240,8 +240,8 @@ flutter_build_debian build --build-version "$VERSION"
 bash debian/rename_deb.sh
 ```
 
-自动发布覆盖 macOS DMG、Windows Inno Setup 和 Linux Debian 包；CI 默认使用普通 DMG 布局，
-可以通过 `DMG_BG_BASE64` / `LICENSE_RTF_BASE64` secrets 注入本地背景图和协议页。
+自动发布覆盖 macOS DMG、Windows Inno Setup 和 Linux Debian 包；`build_assets/` 已纳入仓库，
+CI 与本地打包使用同一套 DMG 背景和安装协议页。
 iOS / Android 端暂不发布，源码也不纳入当前公开仓库。
 
 ### 本地引擎（可选）

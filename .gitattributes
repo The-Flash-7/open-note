@@ -2,3 +2,5 @@
 *.ps1 text eol=crlf
 *.bat text eol=crlf
 *.iss text eol=crlf
+# Keep the EULA byte-for-byte identical on macOS and Windows.
+*.rtf -text

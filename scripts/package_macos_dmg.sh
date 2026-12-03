@@ -58,13 +58,15 @@ DMG="dist/OpenNote-v${VERSION}-mac_${DMG_ARCH}.dmg"
 rm -f "$DMG"
 
 if command -v create-dmg >/dev/null 2>&1; then
+  # Finder window bounds include the ~28pt titlebar. 680x528 therefore leaves a
+  # 680x500 content area for dmg_bg.png (1360x1000 at 144dpi, i.e. 680x500pt).
   args=(
     --volname "OpenNote ${VERSION}"
-    --window-size 680 500
+    --window-size 680 528
     --window-pos 200 120
     --icon-size 100
-    --icon "OpenNote.app" 180 170
-    --app-drop-link 500 170
+    --icon "OpenNote.app" 180 230
+    --app-drop-link 500 230
     --hide-extension "OpenNote.app"
   )
   background=""
