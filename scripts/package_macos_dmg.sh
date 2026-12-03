@@ -67,8 +67,16 @@ if command -v create-dmg >/dev/null 2>&1; then
     --app-drop-link 500 170
     --hide-extension "OpenNote.app"
   )
-  if [ -f build_assets/dmg_bg.png ]; then
-    args+=(--background build_assets/dmg_bg.png)
+  background=""
+  if [ -n "${DMG_BACKGROUND:-}" ]; then
+    background="$DMG_BACKGROUND"
+  elif [ -f build_assets/dmg_bg.png ]; then
+    background="build_assets/dmg_bg.png"
+  elif [ -f build_assets/dmg_bg.jpg ]; then
+    background="build_assets/dmg_bg.jpg"
+  fi
+  if [ -n "$background" ]; then
+    args+=(--background "$background")
   fi
   if [ -f build_assets/license.rtf ]; then
     args+=(--eula build_assets/license.rtf)

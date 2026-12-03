@@ -128,6 +128,20 @@ jobs:
           channel: stable
           cache: true
 
+
+      - name: Materialize packaging assets
+        env:
+          DMG_BG_BASE64: ${{ secrets.DMG_BG_BASE64 }}
+          LICENSE_RTF_BASE64: ${{ secrets.LICENSE_RTF_BASE64 }}
+        run: |
+          mkdir -p build_assets
+          if [ -n "${DMG_BG_BASE64:-}" ]; then
+            printf '%s' "$DMG_BG_BASE64" | base64 -D > build_assets/dmg_bg.jpg
+          fi
+          if [ -n "${LICENSE_RTF_BASE64:-}" ]; then
+            printf '%s' "$LICENSE_RTF_BASE64" | base64 -D > build_assets/license.rtf
+          fi
+
       - name: Install create-dmg
         run: command -v create-dmg >/dev/null || brew install create-dmg
 
@@ -163,6 +177,20 @@ jobs:
           flutter-version: '3.41.7'
           channel: stable
           cache: true
+
+
+      - name: Materialize packaging assets
+        shell: pwsh
+        env:
+          LICENSE_RTF_BASE64: ${{ secrets.LICENSE_RTF_BASE64 }}
+        run: |
+          if ($env:LICENSE_RTF_BASE64) {
+            New-Item -ItemType Directory -Force -Path build_assets | Out-Null
+            [IO.File]::WriteAllBytes(
+              (Join-Path $PWD 'build_assets/license.rtf'),
+              [Convert]::FromBase64String($env:LICENSE_RTF_BASE64)
+            )
+          }
 
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
