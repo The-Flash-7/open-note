@@ -119,6 +119,10 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
+      # GitHub's macOS arm64 pool is capacity-constrained. Acquiring two macOS
+      # runners at once can fail before either job starts, so build the two
+      # architectures sequentially instead.
+      max-parallel: 1
       matrix:
         include:
           - runner: macos-15
