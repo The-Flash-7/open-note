@@ -1,6 +1,8 @@
 // Copyright (c) 2026 litongshuai
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:flutter/foundation.dart';
+
 import '../../core/event_bus.dart';
 import '../../core/json.dart';
 import '../../core/logger.dart';
@@ -11,6 +13,24 @@ import '../../domain/chunk.dart';
 import '../../domain/note.dart';
 import '../../services/embedding_client.dart';
 import 'chunker.dart';
+
+/// Progress of a full re-embedding pass after the user switches model variants.
+class EmbeddingJobProgress {
+  const EmbeddingJobProgress({
+    required this.running,
+    required this.done,
+    required this.total,
+  });
+
+  static const idle = EmbeddingJobProgress(running: false, done: 0, total: 0);
+
+  final bool running;
+  final int done;
+  final int total;
+
+  double? get fraction =>
+      total <= 0 ? null : (done / total).clamp(0.0, 1.0).toDouble();
+}
 
 /// Incrementally maintains the chunk table and its embeddings.
 class NoteIndexer {
@@ -30,6 +50,11 @@ class NoteIndexer {
 
   Future<void> _tail = Future<void>.value();
   bool _embedding = false;
+
+  /// Shown by the retrieval settings while a model switch re-embeds the corpus.
+  final ValueNotifier<EmbeddingJobProgress> embeddingProgress = ValueNotifier(
+    EmbeddingJobProgress.idle,
+  );
 
   Future<void> indexNote(Note note, {bool force = false}) async {
     if (note.content.trim().isEmpty) {
@@ -143,22 +168,7 @@ class NoteIndexer {
         // Contextual header, local variant: the note title and heading path are
         // prepended before embedding. It is cheap and deterministic, and keeps
         // a chunk from a note without an H1 from losing its topic.
-        final titles = {
-          for (final note in await notes.notesByIds(
-            missing.map((chunk) => chunk.noteId).toSet(),
-          ))
-            note.id: note.title,
-        };
-        final texts = missing
-            .map(
-              (c) => [
-                titles[c.noteId] ?? '',
-                c.heading ?? '',
-                c.content,
-              ].where((part) => part.trim().isNotEmpty).join('\n'),
-            )
-            .toList();
-        final vectors = await embeddings.embed(texts);
+        final vectors = await _embedRecords(missing);
         if (vectors == null || vectors.length != missing.length) break;
         for (var i = 0; i < missing.length; i++) {
           await chunks.setEmbedding(
@@ -184,6 +194,96 @@ class NoteIndexer {
     } finally {
       _embedding = false;
     }
+  }
+
+  /// Re-embeds every chunk with the currently selected model.
+  ///
+  /// Called after switching between the FP16 / INT8 / Q4 variants; the old
+  /// vectors are not comparable across precisions, so they are cleared first.
+  Future<void> rebuildAllEmbeddings() {
+    _tail = _tail.then((_) => _rebuildAll()).catchError((
+      Object error,
+      StackTrace stack,
+    ) {
+      AppLogger.instance.warn(
+        'rag',
+        'Vector rebuild failed',
+        error: error,
+        stackTrace: stack,
+      );
+    });
+    return _tail;
+  }
+
+  Future<void> _rebuildAll() async {
+    if (_embedding) return;
+    _embedding = true;
+    try {
+      await chunks.clearEmbeddings();
+      final total = (await chunks.stats())['total'] ?? 0;
+      var done = 0;
+      embeddingProgress.value = EmbeddingJobProgress(
+        running: true,
+        done: 0,
+        total: total,
+      );
+      while (done < total) {
+        final missing = await chunks.missingEmbeddings(limit: 32);
+        if (missing.isEmpty) break;
+        final vectors = await _embedRecords(missing);
+        if (vectors == null || vectors.length != missing.length) break;
+        for (var i = 0; i < missing.length; i++) {
+          await chunks.setEmbedding(
+            missing[i].id,
+            vectors[i],
+            embeddings.modelName,
+          );
+        }
+        done += missing.length;
+        embeddingProgress.value = EmbeddingJobProgress(
+          running: true,
+          done: done,
+          total: total,
+        );
+      }
+      if (done > 0) {
+        events.publish(
+          DomainEvent(
+            type: 'rag.embedded',
+            payload: {'count': done, 'rebuilt': true},
+          ),
+        );
+      }
+    } finally {
+      _embedding = false;
+      final last = embeddingProgress.value;
+      embeddingProgress.value = EmbeddingJobProgress(
+        running: false,
+        done: last.done,
+        total: last.total,
+      );
+    }
+  }
+
+  Future<List<List<double>>?> _embedRecords(List<NoteChunk> missing) async {
+    final titles = {
+      for (final note in await notes.notesByIds(
+        missing.map((chunk) => chunk.noteId).toSet(),
+      ))
+        note.id: note.title,
+    };
+    final texts = missing
+        .map(
+          (c) => [
+            titles[c.noteId] ?? '',
+            c.heading ?? '',
+            c.content,
+          ].where((part) => part.trim().isNotEmpty).join('\n'),
+        )
+        .toList();
+    final vectors = await embeddings.embed(texts);
+    if (vectors == null || vectors.length != missing.length) return null;
+    return vectors;
   }
 
   Future<Map<String, int>> stats() => chunks.stats();

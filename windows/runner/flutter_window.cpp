@@ -2,8 +2,32 @@
 
 #include <optional>
 
+#include <flutter/encodable_value.h>
+
 #include "desktop_multi_window/desktop_multi_window_plugin.h"
 #include "flutter/generated_plugin_registrant.h"
+
+namespace {
+
+// Brings a secondary window to the foreground and gives its Flutter view
+// keyboard focus. This must run on the platform thread that created the
+// window; the tray panel and the main window share that thread.
+void ActivatePanelWindow(HWND window) {
+  if (window == nullptr || !::IsWindow(window)) {
+    return;
+  }
+  ::ShowWindow(window, SW_SHOW);
+  ::SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+  ::SetForegroundWindow(window);
+  ::SetActiveWindow(window);
+  HWND view = ::FindWindowExW(window, nullptr, L"FLUTTERVIEW", nullptr);
+  if (view != nullptr) {
+    ::SetFocus(view);
+  }
+}
+
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -26,6 +50,41 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  panel_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "opennote.window",
+          &flutter::StandardMethodCodec::GetInstance());
+  panel_channel_->SetMethodCallHandler(
+      [](const flutter::MethodCall<flutter::EncodableValue>& call,
+         std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+             result) {
+        if (call.method_name() != "activate") {
+          result->NotImplemented();
+          return;
+        }
+        int64_t handle = 0;
+        const auto* arguments =
+            std::get_if<flutter::EncodableMap>(call.arguments());
+        if (arguments != nullptr) {
+          auto it = arguments->find(flutter::EncodableValue("handle"));
+          if (it != arguments->end()) {
+            if (const auto* value = std::get_if<int64_t>(&it->second)) {
+              handle = *value;
+            } else if (const auto* value32 =
+                           std::get_if<int32_t>(&it->second)) {
+              handle = *value32;
+            }
+          }
+        }
+        HWND window =
+            reinterpret_cast<HWND>(static_cast<intptr_t>(handle));
+        if (handle == 0 || !::IsWindow(window)) {
+          result->Error("bad-handle", "window handle is not valid");
+          return;
+        }
+        ActivatePanelWindow(window);
+        result->Success(flutter::EncodableValue(true));
+      });
   // Tray panels use a secondary Flutter engine; register generated plugins
   // there too so window_manager and tray_manager work in the panel.
   DesktopMultiWindowSetWindowCreatedCallback([](void *controller) {

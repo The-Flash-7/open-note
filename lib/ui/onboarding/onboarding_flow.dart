@@ -113,7 +113,15 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                       : Row(
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
-                            Expanded(child: _brand(context)),
+                            // The brand block used to sit against the window
+                            // edge while the card kept its position, so the
+                            // two columns looked unbalanced on 1100pt windows.
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.only(left: 120),
+                                child: _brand(context),
+                              ),
+                            ),
                             const SizedBox(width: 48),
                             SizedBox(width: 480, child: _card(context)),
                           ],

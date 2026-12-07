@@ -4,6 +4,7 @@
 import 'package:uuid/uuid.dart';
 
 import '../core/event_bus.dart';
+import '../core/text_tools.dart';
 import '../data/database/task_dao.dart';
 import '../domain/app_settings.dart';
 import '../domain/task.dart';
@@ -12,7 +13,15 @@ import 'system_bridge.dart';
 /// A task plus what happened when it was handed to the system calendar or
 /// reminders app, so the UI can tell the user the truth instead of always
 /// reporting success.
-typedef TaskCreation = ({TaskItem task, SystemScheduleResult? schedule});
+///
+/// `created` is false when the request was folded into an existing task: the
+/// agent may have created the reminder itself and the UI still offered the
+/// extracted commitment, and creating it twice left two identical rows.
+typedef TaskCreation = ({
+  TaskItem task,
+  SystemScheduleResult? schedule,
+  bool created,
+});
 
 class TaskService {
   TaskService({
@@ -118,7 +127,7 @@ class TaskService {
         payload: {'taskId': task.id, 'title': task.title},
       ),
     );
-    return (task: task, schedule: scheduled);
+    return (task: task, schedule: scheduled, created: true);
   }
 
   Future<TaskCreation> createFromCommitment({
@@ -128,18 +137,25 @@ class TaskService {
     DateTime? at,
     String? sourceNoteId,
   }) async {
+    // The extractor mirrors the user's instruction into `detail`
+    // ("…，仅添加待办，不修改任何笔记"), which is not part of the task.
+    final cleanedDetail = TextTools.cleanTaskDetail(detail);
+    final existing = await _findDuplicate(title, at);
+    if (existing != null) {
+      return (task: existing, schedule: null, created: false);
+    }
     final provider = settings().calendarProvider;
     if (kind == 'calendar' && at != null && provider != 'none') {
       final result = await system.scheduleEvent(
         title: title,
-        notes: detail,
+        notes: cleanedDetail,
         start: at,
         preferSystemApp: provider == 'system',
       );
       final task = TaskItem(
         id: _uuid.v4(),
         title: title,
-        detail: detail,
+        detail: cleanedDetail,
         dueAt: at,
         remindAt: at.subtract(
           Duration(minutes: settings().defaultReminderOffset),
@@ -163,11 +179,11 @@ class TaskService {
           payload: {'taskId': task.id, 'title': title},
         ),
       );
-      return (task: task, schedule: result);
+      return (task: task, schedule: result, created: true);
     }
     return createTask(
       title: title,
-      detail: detail,
+      detail: cleanedDetail,
       dueAt: at,
       source: sourceNoteId == null ? TaskSource.agent : TaskSource.note,
       linkedNoteId: sourceNoteId,
@@ -180,6 +196,29 @@ class TaskService {
     if (result.message != null) 'message': result.message,
     if (result.fallbackPath != null) 'path': result.fallbackPath,
   };
+
+  /// A commitment that is already on the list, so the "add" button on a
+  /// suggestion never creates a twin of what the agent just made.
+  Future<TaskItem?> _findDuplicate(String title, DateTime? at) async {
+    final normalised = _normaliseTitle(title);
+    if (normalised.isEmpty) return null;
+    final open = await dao.list(status: TaskStatus.open, limit: 200);
+    for (final task in open) {
+      if (_normaliseTitle(task.title) != normalised) continue;
+      if (at == null || task.dueAt == null) return task;
+      if (task.dueAt!.difference(at).inMinutes.abs() <= 5) return task;
+    }
+    return null;
+  }
+
+  static final RegExp _titleNoise = RegExp(
+    r'''[\s，。、；：！？,.;:!?~·…（）()\[\]【】"'“”‘’]''',
+  );
+
+  /// Titles are compared the way a person would read them: "休息" and "休息。"
+  /// are the same task.
+  String _normaliseTitle(String value) =>
+      value.toLowerCase().replaceAll(_titleNoise, '');
 
   Future<List<TaskItem>> list({TaskStatus? status, String? query}) =>
       dao.list(status: status, query: query);

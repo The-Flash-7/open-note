@@ -66,9 +66,18 @@ class PendingApproval {
 }
 
 class ChatController extends ChangeNotifier {
-  ChatController(this.services);
+  ChatController(this.services) {
+    // The active provider/model and its context window live in settings. The
+    // header and the token meter read them through this controller, so it has
+    // to repaint when the user switches a model in either place.
+    services.settings.addListener(_onSettingsChanged);
+  }
 
   final AppServices services;
+
+  void _onSettingsChanged() {
+    if (!_disposed) notifyListeners();
+  }
 
   List<Conversation> _conversations = [];
   Conversation? _current;
@@ -960,6 +969,7 @@ class ChatController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    services.settings.removeListener(_onSettingsChanged);
     _notifyTimer?.cancel();
     _token?.cancel('disposed');
     super.dispose();

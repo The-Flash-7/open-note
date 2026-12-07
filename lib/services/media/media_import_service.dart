@@ -14,12 +14,14 @@ import '../../core/event_bus.dart';
 import '../../core/logger.dart';
 import '../../core/text_tools.dart';
 import '../../domain/app_settings.dart';
+import '../../domain/media_format_mode.dart';
 import '../../domain/note.dart';
 import '../../domain/transcription_language.dart';
 import '../../services/attachment_store.dart';
 import '../../services/note_service.dart';
 import '../../services/web_service.dart';
 import 'media_note_formatter.dart';
+import 'media_prompt.dart';
 import 'media_tool_manager.dart';
 
 class MediaProbe {
@@ -683,39 +685,52 @@ class MediaImportService {
               )
               .join('\n')
         : transcript.text;
+    final normalized = MediaFormatModes.normalize(mode);
     final client = aiClient();
     final hasSpeech = hasMeaningfulSpeech(transcript.text);
+    final noteLanguage = mediaPromptLanguage(settings().locale);
     var body = '';
     if (!hasSpeech) {
       body = '未识别到有效语音。';
-    } else if (mode == 'verbatim' || client == null) {
+    } else if (normalized == MediaFormatModes.verbatim) {
+      // 逐字稿 is the raw transcript, byte for byte (apart from the outer trim).
       body = raw;
+    } else if (client == null) {
+      // Without an AI service both rewriting modes degrade to the local
+      // paragraph pass. 平衡 still never changes a character in that case.
+      body = balanceTranscriptParagraphs(raw);
     } else {
       body = await _formatWithModel(
         client: client,
         raw: raw,
-        mode: mode,
         title: title,
+        mode: normalized,
+        language: noteLanguage,
         cancellationToken: cancellationToken,
       );
     }
     body = body.trim();
     if (body.isEmpty) body = raw.trim();
-    body = demoteMarkdownHeadings(body);
+    if (normalized != MediaFormatModes.verbatim) {
+      body = demoteMarkdownHeadings(body);
+    }
 
+    // All three modes share one summary prompt. The body mode only decides how
+    // the transcript is prepared, not whether the note gets an AI summary.
     var summary = '';
     if (!hasSpeech) {
       summary = '未识别到有效语音。';
-    } else if (mode != 'verbatim' && client != null) {
+    } else if (client != null) {
       summary = await _summarizeWithModel(
         client: client,
         transcript: transcript.text,
         title: title,
+        language: noteLanguage,
         cancellationToken: cancellationToken,
       );
     }
     if (summary.trim().isEmpty) {
-      summary = localTranscriptSummary(transcript.text);
+      summary = localTranscriptSummary(transcript.text, maxChars: 260);
     }
     return buildMediaNoteContent(
       title: title,
@@ -737,28 +752,24 @@ class MediaImportService {
     required AiClient client,
     required String transcript,
     required String title,
+    required String language,
     CancellationToken? cancellationToken,
   }) async {
     if (transcript.trim().isEmpty) return '';
-    final prompt =
-        '''
-用中文为下面的音视频转录写 2-3 句摘要，控制在 120 字以内。
-要求：
-- 忠实于转录内容，不编造事实、数字、名字或结论。
-- 只输出摘要正文，不要标题、列表、引号或 Markdown 标记。
-- 如果内容不足，就概括已有信息，不要写“无法总结”。
-
-标题：$title
-转录：
-${TextTools.truncate(transcript, 6000)}
-''';
+    final prompt = mediaSummaryPrompt(
+      title: title,
+      language: language,
+      transcript: TextTools.truncate(transcript, 6000),
+    );
     try {
       final response = await client.complete(
         AiRequest(
           model: client.config.fastModel ?? client.config.defaultModel,
           messages: [AiMessage(role: AiRole.user, content: prompt)],
           temperature: 0.2,
-          maxOutputTokens: 240,
+          // 260 Chinese characters need well over the old 240-token ceiling,
+          // especially when a provider counts reasoning against the budget.
+          maxOutputTokens: 800,
         ),
         cancellationToken: cancellationToken,
       );
@@ -770,7 +781,7 @@ ${TextTools.truncate(transcript, 6000)}
       text = text.replaceFirst(RegExp(r'^(摘要|总结)[：:]\s*'), '');
       text = text.replaceAll(RegExp(r'^#+\s*'), '').trim();
       text = text.replaceAll(RegExp(r'^[“"”]|[“"”]$'), '').trim();
-      return TextTools.truncate(text, 240);
+      return TextTools.truncate(text, 260);
     } on OperationCancelledException {
       rethrow;
     } catch (error) {
@@ -786,8 +797,9 @@ ${TextTools.truncate(transcript, 6000)}
   Future<String> _formatWithModel({
     required AiClient client,
     required String raw,
-    required String mode,
     required String title,
+    required String mode,
+    required String language,
     CancellationToken? cancellationToken,
   }) async {
     const chunkSize = 7000;
@@ -802,39 +814,48 @@ ${TextTools.truncate(transcript, 6000)}
       chunks.add(raw.substring(cursor, end));
       cursor = end;
     }
+    final isBalanced = mode == MediaFormatModes.balanced;
     final outputs = <String>[];
     for (var i = 0; i < chunks.length && i < 12; i++) {
       cancellationToken?.throwIfCancelled();
-      final prompt =
-          '''
-你是视频/会议笔记整理器。把下面的本地转录整理成结构清晰的中文 Markdown 正文。
-要求：
-- 忠实于原文，不编造事实、数字、名字或结论。
-- 保留时间戳（如果有），并按主题分节；去掉口头禅和重复。
-- 提取「要点」「决议/结论」「待办」（有负责人/时间就写）。
-- 整理强度：$mode（faithful=尽量保留原话；balanced=适度归纳）。
-- 只输出正文，不要输出「摘要」「正文」标题，也不要输出代码块围栏。
-- 小节标题必须使用 ###，禁止使用 # 或 ##，因为正文本身位于 ## 正文 下。
-
-标题：$title
-转录片段（${i + 1}/${chunks.length}）：
-${chunks[i]}
-''';
+      final prompt = isBalanced
+          ? balancedMediaBodyPrompt(
+              title: title,
+              language: language,
+              chunk: chunks[i],
+              index: i + 1,
+              total: chunks.length,
+            )
+          : smartMediaBodyPrompt(
+              title: title,
+              language: language,
+              chunk: chunks[i],
+              index: i + 1,
+              total: chunks.length,
+            );
       try {
         final response = await client.complete(
           AiRequest(
             model: client.config.fastModel ?? client.config.defaultModel,
             messages: [AiMessage(role: AiRole.user, content: prompt)],
-            temperature: 0.3,
-            maxOutputTokens: 2000,
+            temperature: isBalanced ? 0.2 : 0.3,
+            maxOutputTokens: 8192,
           ),
           cancellationToken: cancellationToken,
         );
         final text = response.text.trim();
-        if (text.isNotEmpty) outputs.add(text);
+        if (text.isNotEmpty) {
+          outputs.add(text);
+        } else {
+          outputs.add(
+            isBalanced ? balanceTranscriptParagraphs(chunks[i]) : chunks[i],
+          );
+        }
       } catch (error) {
         AppLogger.instance.warn('media', 'Format chunk failed', error: error);
-        outputs.add(chunks[i]);
+        outputs.add(
+          isBalanced ? balanceTranscriptParagraphs(chunks[i]) : chunks[i],
+        );
       }
     }
     return outputs.join('\n\n');

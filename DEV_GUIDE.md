@@ -81,13 +81,29 @@ python main.py --port 8765 --token dev-token \
 ./scripts/build_engine.sh
 ```
 
+Windows 上不需要 Git Bash，用 Miniforge Prompt 或 PowerShell 运行：
+
+```bat
+scripts\build_engine.bat
+```
+
+或直接调用 Python：
+
+```bat
+python scripts\build_engine.py
+```
+
 脚本会：
 
-- 用 PyInstaller 生成 `dist/opennote-engine`
-- 复制到 `assets/engine/opennote-engine`
+- 用 PyInstaller 生成 `dist/opennote-engine[.exe]`
+- 复制到 `assets/engine/opennote-engine[.exe]`
 - 同步刷新 `assets/engine.zip` 源码兜底包
+- 启动新二进制并等待 `/health`，启动失败会直接让构建失败
 
 `assets/engine/opennote-engine` 是构建产物，不提交；`assets/engine.zip` 需要提交。
+
+源码兜底只在没有 `.exe` 时使用：设置 `OPENNOTE_PYTHON` 指向已安装
+`engine/requirements.txt` 的解释器，否则使用 PATH 中的 `python` / `python3`。
 
 ## 桌面安装包
 
@@ -123,8 +139,8 @@ pwsh ./scripts/package_windows_installer.ps1
 dist/OpenNote-v3.2.14-windows_x86_64_setup.exe
 ```
 
-需要 Git Bash 运行 `scripts/build_engine.sh`。仓库内 `build_assets/license.rtf` 会作为
-安装协议页加入。
+Windows 上不需要 Git Bash：`build_engine.bat` / `build_engine.py` 会直接构建引擎。
+仓库内 `build_assets/license.rtf` 会作为安装协议页加入。
 
 ### Linux / Debian
 

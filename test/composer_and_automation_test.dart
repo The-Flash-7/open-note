@@ -367,9 +367,9 @@ void main() {
     test('a custom model name still gets a sensible window', () {
       expect(ModelContextWindows.guess('deepseek-v4.1'), 1000000);
       expect(ModelContextWindows.guess('deepseek-flash'), 1000000);
-      expect(ModelContextWindows.guess('deepseek-chat'), 128000);
-      expect(ModelContextWindows.guess('gpt-5.1'), 400000);
-      expect(ModelContextWindows.guess('claude-sonnet-4-5'), 200000);
+      expect(ModelContextWindows.guess('deepseek-chat'), 1000000);
+      expect(ModelContextWindows.guess('gpt-5.1'), 1000000);
+      expect(ModelContextWindows.guess('claude-sonnet-4-5'), 1000000);
       expect(ModelContextWindows.guess('some-local-model'), isNull);
     });
 
@@ -447,6 +447,14 @@ void main() {
       expect(detail, '明天上午九点提醒提交周报（一次性，截止时间同为 09:00）。');
       expect(detail!.contains('任务 ID'), isFalse);
       expect(detail.contains('请勿重复'), isFalse);
+    });
+
+    test('drops the instruction echoed back as a detail', () {
+      final detail = cleanTaskDetail('30 分钟后提醒休息，仅添加待办，不修改任何笔记。');
+      expect(detail, '30 分钟后提醒休息');
+      expect(cleanTaskDetail('起身放松一下，休息片刻。'), '起身放松一下，休息片刻。');
+      expect(cleanTaskDetail('仅添加待办'), isNull);
+      expect(cleanTaskDetail('记得喝水。只提醒我，不要修改笔记。'), '记得喝水。');
     });
 
     test('keeps ordinary prose, including an unrelated 注意', () {

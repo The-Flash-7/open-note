@@ -27,6 +27,11 @@ class AppState extends ChangeNotifier {
       AppTokens.assistantMin,
       AppTokens.assistantMax,
     );
+    _editorMode = switch (settings.editorMode) {
+      'write' => 'write',
+      'split' => 'split',
+      _ => 'preview',
+    };
   }
 
   final AppServices services;
@@ -38,6 +43,11 @@ class AppState extends ChangeNotifier {
   bool _navCollapsed = false;
   double _noteListWidth = 320;
   double _assistantWidth = 400;
+
+  /// `write`, `split` or `preview`. Kept on the shell state so the note
+  /// workspace can be rebuilt on every section switch without losing the
+  /// reader's chosen layout.
+  String _editorMode = 'preview';
   bool _commandPaletteOpen = false;
   int _mobileTab = 0;
   Timer? _persistTimer;
@@ -49,6 +59,7 @@ class AppState extends ChangeNotifier {
   bool get navCollapsed => _navCollapsed;
   double get noteListWidth => _noteListWidth;
   double get assistantWidth => _assistantWidth;
+  String get editorMode => _editorMode;
   bool get commandPaletteOpen => _commandPaletteOpen;
   int get mobileTab => _mobileTab;
 
@@ -124,6 +135,18 @@ class AppState extends ChangeNotifier {
     _schedulePersist();
   }
 
+  void setEditorMode(String mode) {
+    final next = switch (mode) {
+      'write' => 'write',
+      'split' => 'split',
+      _ => 'preview',
+    };
+    if (_editorMode == next) return;
+    _editorMode = next;
+    notifyListeners();
+    _schedulePersist();
+  }
+
   void setMobileTab(int index) {
     if (_mobileTab == index) return;
     _mobileTab = index;
@@ -147,6 +170,7 @@ class AppState extends ChangeNotifier {
           navCollapsed: _navCollapsed,
           noteListWidth: _noteListWidth,
           assistantWidth: _assistantWidth,
+          editorMode: _editorMode,
         ),
       );
     });

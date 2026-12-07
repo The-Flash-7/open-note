@@ -6,7 +6,7 @@ flutter_app:
 
 control:
   Package: opennote
-  Version: 3.2.14
+  Version: 3.2.29
   Architecture: amd64
   Priority: optional
   Depends: libgtk-3-0, libayatana-appindicator3-1, libsqlite3-0, libstdc++6, libc6

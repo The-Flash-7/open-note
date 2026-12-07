@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_note/domain/app_release.dart';
 import 'package:open_note/services/update_service.dart';
@@ -91,6 +92,32 @@ void main() {
       expect(parsed.hasInstaller, isFalse);
       expect(parsed.htmlUrl, contains('/releases/tag/v9.9.9'));
     });
+  });
+
+  group('network failures', () {
+    test(
+      'an unreachable GitHub feed reports a friendly network message',
+      () async {
+        final service = UpdateService(
+          dio: Dio(
+            BaseOptions(connectTimeout: const Duration(milliseconds: 500)),
+          ),
+          releasesUri: Uri.parse('http://127.0.0.1:1/releases'),
+        );
+        await expectLater(
+          service.checkForUpdate(),
+          throwsA(
+            isA<UpdateException>()
+                .having((error) => error.message, 'message', '暂时无法检查更新')
+                .having(
+                  (error) => error.toString(),
+                  'detail',
+                  contains('当前网络无法访问 GitHub'),
+                ),
+          ),
+        );
+      },
+    );
   });
 
   group('GitHub release check and download', () {

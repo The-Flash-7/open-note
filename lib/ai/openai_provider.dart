@@ -228,25 +228,55 @@ class OpenAiCompatibleProvider extends AiProvider {
         validateStatus: (_) => true,
       ),
     );
-    var base = config.baseUrl;
-    if (base.endsWith('/')) base = base.substring(0, base.length - 1);
-    final url = base.endsWith('/v1') ? '$base/models' : '$base/v1/models';
+    AiProviderException? lastError;
     try {
-      final response = await dio.get<Object?>(url);
-      if ((response.statusCode ?? 500) >= 400) {
-        return config.models;
+      for (final url in config.modelsUrls) {
+        try {
+          final response = await dio.get<Object?>(url);
+          final status = response.statusCode ?? 500;
+          if (status >= 400) {
+            lastError = AiProviderException(
+              _httpMessage(status, _bodyText(response.data)),
+              statusCode: status,
+            );
+            // A gateway that only exposes the other URL shape answers 404;
+            // try the next candidate before surfacing the error.
+            if (status == 404) continue;
+            throw lastError;
+          }
+          final payload = response.data is String
+              ? Json.decodeMap(response.data as String)
+              : Json.asMap(response.data);
+          final models = Json.asList(payload['data'])
+              .whereType<Map>()
+              .map((raw) => AiModelInfo.fromJson(Json.asMap(raw)))
+              .where((model) => model.id.isNotEmpty)
+              .toList();
+          if (models.isEmpty) {
+            throw AiProviderException('服务商返回了空的模型列表（$url）', statusCode: status);
+          }
+          return models;
+        } on DioException catch (error) {
+          if (error.response?.statusCode == 404) {
+            lastError = AiProviderException(
+              _httpMessage(404, _bodyText(error.response?.data)),
+              statusCode: 404,
+            );
+            continue;
+          }
+          throw AiProviderException(_networkMessage(error));
+        }
       }
-      final data = Json.asList(Json.asMap(response.data)['data']);
-      return data
-          .whereType<Map>()
-          .map((raw) => AiModelInfo.fromJson(Json.asMap(raw)))
-          .where((model) => model.id.isNotEmpty)
-          .toList();
-    } catch (_) {
-      return config.models;
+      throw lastError ?? AiProviderException('无法获取模型列表，请检查接口地址');
     } finally {
       dio.close(force: true);
     }
+  }
+
+  static String _bodyText(Object? data) {
+    if (data == null) return '';
+    if (data is String) return data;
+    return Json.encode(data);
   }
 
   AiUsage _parseUsage(Map<String, dynamic> json) {
@@ -287,10 +317,20 @@ class OpenAiCompatibleProvider extends AiProvider {
     }
   }
 
+  static String _errorDetail(String body) {
+    final text = body.trim();
+    if (text.isEmpty) return '';
+    final error = Json.asMap(Json.decodeMap(text)['error']);
+    final message =
+        Json.asString(error['message']) ?? Json.asString(error['type']);
+    final detail = (message == null || message.trim().isEmpty)
+        ? text
+        : message.trim();
+    return detail.length > 300 ? '${detail.substring(0, 300)}…' : detail;
+  }
+
   static String _httpMessage(int? status, String body) {
-    final detail = body.trim().isEmpty
-        ? ''
-        : '：${body.length > 400 ? body.substring(0, 400) : body}';
+    final detail = body.trim().isEmpty ? '' : '：${_errorDetail(body)}';
     return switch (status) {
       401 || 403 => 'API Key 无效或没有权限（HTTP $status）$detail',
       404 => '接口地址或模型不存在（HTTP 404）$detail',

@@ -4,7 +4,7 @@
 #   pwsh ./scripts/package_windows_installer.ps1
 #   pwsh ./scripts/package_windows_installer.ps1 -SkipBuild
 #
-# Requires Flutter, Python, Git Bash (for scripts/build_engine.sh) and Inno Setup 6.
+# Requires Flutter, Python (Miniforge/conda or python on PATH) and Inno Setup 6.
 # Set ISCC to the compiler path if it is not installed in the default location.
 
 [CmdletBinding()]
@@ -27,16 +27,16 @@ if (-not $Version) {
 
 if (-not $SkipBuild) {
     if (-not (Test-Path "assets/engine/opennote-engine.exe")) {
-        $bash = Join-Path $env:ProgramFiles "Git\bin\bash.exe"
-        if (-not (Test-Path $bash)) {
-            $bashCmd = Get-Command bash -ErrorAction SilentlyContinue
-            if (-not $bashCmd) {
-                throw "Git Bash is required to run scripts/build_engine.sh"
+        $python = Get-Command python -ErrorAction SilentlyContinue
+        if ($python) {
+            & $python.Source "$PSScriptRoot\build_engine.py"
+        } else {
+            $py = Get-Command py -ErrorAction SilentlyContinue
+            if (-not $py) {
+                throw "Python is required to build the engine. Run from a Miniforge Prompt or add Python to PATH."
             }
-            $bash = $bashCmd.Source
+            & $py.Source -3 "$PSScriptRoot\build_engine.py"
         }
-        $env:PYTHON = "python"
-        & $bash ./scripts/build_engine.sh
         if ($LASTEXITCODE -ne 0) {
             throw "Engine build failed"
         }

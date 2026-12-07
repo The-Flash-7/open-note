@@ -212,10 +212,7 @@ void main() {
       });
 
       test('count: exactly three list items', () async {
-        final answer = await ask(
-          'count',
-          '用正好三个要点总结当前打开的这篇笔记，每行一个要点，以「- 」开头。',
-        );
+        final answer = await ask('count', '用正好三个要点总结当前打开的这篇笔记，每行一个要点，以「- 」开头。');
         final items = answer.text
             .split('\n')
             .where((line) => RegExp(r'^\s*[-*•]\s').hasMatch(line))
@@ -259,8 +256,6 @@ void main() {
         );
       });
     },
-    skip: enabled
-        ? null
-        : 'live model calls; set OPENNOTE_LIVE_MODEL=1 to run',
+    skip: enabled ? null : 'live model calls; set OPENNOTE_LIVE_MODEL=1 to run',
   );
 }

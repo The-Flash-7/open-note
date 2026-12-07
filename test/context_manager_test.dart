@@ -110,7 +110,9 @@ void main() {
       // System message + every message verbatim.
       expect(result.messages, hasLength(7));
       expect(
-        result.messages.every((m) => m.role.name != 'system' || m.content == '你是 Cici。'),
+        result.messages.every(
+          (m) => m.role.name != 'system' || m.content == '你是 Cici。',
+        ),
         isTrue,
       );
     });
@@ -142,7 +144,9 @@ void main() {
     test('the next message does not trigger another compaction', () async {
       await addMessages(overflowCount);
       final first = await build();
-      final firstSegment = (await conversations.summaries(conversationId)).single;
+      final firstSegment = (await conversations.summaries(
+        conversationId,
+      )).single;
 
       await addMessages(1);
       final second = await build();
@@ -161,7 +165,9 @@ void main() {
     test('a later compaction appends instead of rewriting', () async {
       await addMessages(overflowCount);
       await build();
-      final firstSegment = (await conversations.summaries(conversationId)).single;
+      final firstSegment = (await conversations.summaries(
+        conversationId,
+      )).single;
 
       await addMessages(overflowCount);
       final second = await build();
@@ -180,11 +186,13 @@ void main() {
       }
       final segments = await conversations.summaries(conversationId);
       // Eight compactions, but never more than the cap: merging happened.
-      expect(segments.length, lessThanOrEqualTo(ContextManager.maxSummarySegments));
+      expect(
+        segments.length,
+        lessThanOrEqualTo(ContextManager.maxSummarySegments),
+      );
       expect(segments.first.seqStart, 1);
       expect(segments.every((segment) => segment.content.isNotEmpty), isTrue);
     });
-
 
     test('the per-message context rides on the last user message', () async {
       // The harness appends the user message before building, so the newest
@@ -203,7 +211,10 @@ void main() {
       expect(last.content, startsWith('<context>'));
       expect(last.content, endsWith('这篇笔记讲了什么？'));
       expect(last.content, contains('笔记：赠汪伦'));
-      expect(result.messages[result.messages.length - 2].content, isNot(contains('<context>')));
+      expect(
+        result.messages[result.messages.length - 2].content,
+        isNot(contains('<context>')),
+      );
     });
 
     test('changing the context does not disturb the prefix', () async {
@@ -236,7 +247,8 @@ void main() {
       // System + every earlier message is reusable; only the new context and
       // the question at the tail are billed again.
       expect(second.ratio, greaterThan(0.85));
-      final tailCost = TextTools.estimateTokens('第二个问题') +
+      final tailCost =
+          TextTools.estimateTokens('第二个问题') +
           TextTools.estimateTokens('<context>\n笔记 B\n</context>');
       expect(
         second.promptTokens - second.reusedTokens,
@@ -254,7 +266,10 @@ void main() {
       final result = await degenerate.build(
         systemPrompt: '你是 Cici。',
         conversationId: conversationId,
-        requirement: const RequirementSpec(goal: '测试压缩', rewrittenQuery: '测试压缩'),
+        requirement: const RequirementSpec(
+          goal: '测试压缩',
+          rewrittenQuery: '测试压缩',
+        ),
         budget: budget,
       );
 
@@ -268,7 +283,10 @@ void main() {
         isTrue,
         reason: 'omitted turns must be declared, not silently dropped',
       );
-      expect(result.estimatedTokens, lessThanOrEqualTo(budget.availableContext));
+      expect(
+        result.estimatedTokens,
+        lessThanOrEqualTo(budget.availableContext),
+      );
     });
 
     test('manual compaction reports the tokens it removed', () async {

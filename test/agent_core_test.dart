@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:open_note/agent/harness/agent_harness.dart';
 import 'package:open_note/agent/context/prompt_reuse.dart';
 import 'package:open_note/agent/harness/agent_types.dart';
 import 'package:open_note/agent/prompts/agent_prompts.dart';
@@ -12,6 +13,7 @@ import 'package:open_note/ai/models.dart';
 import 'package:open_note/core/text_tools.dart';
 import 'package:open_note/domain/memory.dart';
 import 'package:open_note/domain/note.dart';
+import 'package:open_note/domain/tool_call.dart';
 
 void main() {
   group('TextTools', () {
@@ -128,6 +130,27 @@ void main() {
       expect(args['count'], 3);
     });
 
+    test('accepts the natural name a model reaches for', () {
+      final registry = ToolRegistry()
+        ..register(
+          ToolDefinition(
+            name: 'note_search',
+            description: 'search notes',
+            readOnly: true,
+            inputSchema: const {'type': 'object', 'properties': {}},
+            handler: (_, __) async => ToolResult.ok(content: 'ok'),
+          ),
+        );
+      expect(registry.get('search_notes')?.name, 'note_search');
+      expect(registry.get('Search-Notes')?.name, 'note_search');
+      expect(registry.get('note_search')?.name, 'note_search');
+      expect(registry.get('definitely_not_a_tool'), isNull);
+      expect(
+        registry.unknownToolMessage('note_serch'),
+        contains('note_search'),
+      );
+    });
+
     test('resolves ask mode to read-only tools', () {
       final registry = ToolRegistry()
         ..register(makeTool())
@@ -144,6 +167,18 @@ void main() {
       final ask = registry.resolve(mode: AgentMode.ask);
       expect(ask.map((t) => t.name), contains('demo_echo'));
       expect(ask.map((t) => t.name), isNot(contains('demo_delete')));
+    });
+  });
+
+  group('commitment suggestions', () {
+    ToolCall call(String name) =>
+        ToolCall(id: 'c', name: name, argumentsJson: '{}');
+
+    test('a run that already created a task offers no suggestion', () {
+      expect(runCreatedTask([call('task_create')]), isTrue);
+      expect(runCreatedTask([call('calendar_create')]), isTrue);
+      expect(runCreatedTask([call('note_search'), call('task_list')]), isFalse);
+      expect(runCreatedTask(const []), isFalse);
     });
   });
 

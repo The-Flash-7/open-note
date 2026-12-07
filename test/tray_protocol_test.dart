@@ -17,6 +17,18 @@ void main() {
     commands.dispose();
   });
 
+  test('a running capture opens its own panel, recording first', () {
+    expect(
+      trayActiveCaptureMode(recording: true, speech: true),
+      TrayPanelMode.recording,
+    );
+    expect(
+      trayActiveCaptureMode(recording: false, speech: true),
+      TrayPanelMode.realtime,
+    );
+    expect(trayActiveCaptureMode(recording: false, speech: false), isNull);
+  });
+
   test('panel modes round-trip through their persisted names', () {
     for (final mode in TrayPanelMode.values) {
       expect(trayPanelModeFromName(mode.name), mode);
@@ -38,6 +50,37 @@ void main() {
       closeTo(anchor.center.dx, 0.01),
     );
     expect(position.dy, anchor.bottom + 2);
+  });
+
+  test('Windows/Linux panels drop the caret and open above a bottom tray', () {
+    const frame = Rect.fromLTWH(0, 0, 1440, 900);
+    const anchor = Rect.fromLTWH(1400, 860, 24, 24);
+    final height = trayPanelWindowHeight(
+      TrayPanelMode.quickCapture,
+      showCaret: false,
+    );
+    expect(height, trayPanelHeight(TrayPanelMode.quickCapture) + 1);
+    final position = trayPanelPositionFor(
+      mode: TrayPanelMode.quickCapture,
+      anchor: anchor,
+      visibleFrame: frame,
+      showCaret: false,
+      preferAbove: true,
+    );
+    expect(position.dy + height, anchor.top - 8);
+  });
+
+  test('a top taskbar falls back to opening below the tray icon', () {
+    const frame = Rect.fromLTWH(0, 0, 1440, 900);
+    const anchor = Rect.fromLTWH(600, 0, 24, 24);
+    final position = trayPanelPositionFor(
+      mode: TrayPanelMode.quickCapture,
+      anchor: anchor,
+      visibleFrame: frame,
+      showCaret: false,
+      preferAbove: true,
+    );
+    expect(position.dy, anchor.bottom + 8);
   });
 
   test('the popover is clamped inside the visible screen', () {

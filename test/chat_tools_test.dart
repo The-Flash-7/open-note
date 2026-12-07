@@ -74,13 +74,7 @@ void main() {
         content: '三个城市都没有降水。',
         thinking: '先查天气接口',
         createdAt: DateTime(2026, 12, 1, 14, 38),
-        citations: const [
-          Citation(
-            noteId: 'n1',
-            title: '出行清单',
-            snippet: '带伞',
-          ),
-        ],
+        citations: const [Citation(noteId: 'n1', title: '出行清单', snippet: '带伞')],
         toolCalls: const [
           ToolCall(
             id: 't1',
@@ -117,9 +111,13 @@ void main() {
       expect(markdown, contains('web_fetch'));
       expect(markdown, contains('《出行清单》'));
 
-      final json = jsonDecode(
-        utf8.decode(archive.findFile('conversation.json')!.content as List<int>),
-      ) as Map<String, Object?>;
+      final json =
+          jsonDecode(
+                utf8.decode(
+                  archive.findFile('conversation.json')!.content as List<int>,
+                ),
+              )
+              as Map<String, Object?>;
       expect(json['formatVersion'], ConversationExporter.formatVersion);
       final conversationJson = json['conversation'] as Map<String, Object?>;
       expect(conversationJson['title'], '天气与出行/建议');

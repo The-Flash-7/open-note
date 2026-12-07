@@ -1,6 +1,7 @@
 // Copyright (c) 2026 litongshuai
 // SPDX-License-Identifier: Apache-2.0
 
+import '../../../core/text_tools.dart';
 import '../../../domain/task.dart';
 import '../tool.dart';
 import '../tool_deps.dart';
@@ -40,7 +41,7 @@ List<ToolDefinition> buildTaskTools(ToolDependencies deps) {
         final remindAt = _parseDate(args['remind_at']);
         final task = await deps.taskService.create(
           title: title,
-          detail: cleanTaskDetail(args['detail']),
+          detail: TextTools.cleanTaskDetail(args['detail']),
           dueAt: dueAt,
           remindAt: remindAt,
           priority: _priority((args['priority'] ?? 'normal').toString()),
@@ -243,27 +244,6 @@ String _format(DateTime value) {
 
 /// Removes the agent's own bookkeeping from a task description.
 ///
-/// Models like to append "（任务 ID …）" or "注意：…请勿重复创建" after the
-/// actual detail. Those notes are useful while the model reasons and useless
-/// (or confusing) to the person reading the task, so the tool drops them
-/// before they are stored. Ordinary prose is left untouched.
-String? cleanTaskDetail(Object? raw) {
-  if (raw == null) return null;
-  var text = raw.toString();
-  text = text.replaceAll(
-    RegExp(
-      r'[（(]\s*任务\s*ID\s*[:：]?\s*[0-9A-Za-z-]{4,}\s*[）)]',
-      caseSensitive: false,
-    ),
-    '',
-  );
-  text = text.replaceAll(
-    RegExp(r'(注意|备注)\s*[:：][^。！？\n]*?(任务\s*ID|请勿重复|已创建|不必重复)[^。！？\n]*[。！？]?'),
-    '',
-  );
-  text = text
-      .replaceAll(RegExp(r'[ \t]{2,}'), ' ')
-      .replaceAll(RegExp(r'。{2,}'), '。')
-      .trim();
-  return text.isEmpty ? null : text;
-}
+/// Kept as a thin alias because the tool layer and the commitment path both
+/// need the exact same rules; the implementation lives in [TextTools].
+String? cleanTaskDetail(Object? raw) => TextTools.cleanTaskDetail(raw);

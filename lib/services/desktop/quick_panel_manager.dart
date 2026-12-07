@@ -6,6 +6,7 @@ import 'dart:convert';
 
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/services.dart';
+import 'package:screen_retriever/screen_retriever.dart';
 import 'package:tray_manager/tray_manager.dart';
 
 import '../../core/logger.dart';
@@ -43,6 +44,10 @@ class QuickPanelManager {
     mode: ChannelMode.unidirectional,
   );
 
+  /// Implemented by the Windows runner. Activating the panel has to happen on
+  /// the platform thread that created it, where SetActiveWindow is allowed.
+  static const _window = MethodChannel('opennote.window');
+
   Future<void> init() async {
     if (!PlatformInfo.detect().isDesktop) return;
     await _bridge.setMethodCallHandler(_handleCall);
@@ -57,6 +62,18 @@ class QuickPanelManager {
     if (call.method == 'panel.visibility') {
       final raw = call.arguments;
       _setPanelVisible(raw is Map && raw['visible'] == true);
+      return {'ok': true};
+    }
+    if (call.method == 'panel.activate') {
+      final raw = call.arguments;
+      final handle = raw is Map ? (raw['handle'] as num?)?.toInt() : null;
+      if (handle != null) {
+        try {
+          await _window.invokeMethod<bool>('activate', {'handle': handle});
+        } catch (_) {
+          // Only the Windows runner implements this channel.
+        }
+      }
       return {'ok': true};
     }
     final raw = call.arguments;
@@ -149,13 +166,49 @@ class QuickPanelManager {
     }
   }
 
+  /// Linux status notifiers do not expose their icon bounds. Put the panel in
+  /// the bottom-right corner of the primary display instead of the middle of
+  /// the screen, which is where a floating utility window belongs on Linux.
+  Future<Offset?> _fallbackPosition(TrayPanelMode mode) async {
+    try {
+      final display = await screenRetriever.getPrimaryDisplay();
+      final origin = display.visiblePosition ?? Offset.zero;
+      final extent = display.visibleSize ?? display.size;
+      final frame = Rect.fromLTWH(
+        origin.dx,
+        origin.dy,
+        extent.width,
+        extent.height,
+      );
+      final anchor = Rect.fromLTWH(frame.right - 48, frame.bottom - 24, 24, 24);
+      return trayPanelPositionFor(
+        mode: mode,
+        anchor: anchor,
+        visibleFrame: frame,
+        showCaret: false,
+        preferAbove: true,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _sendOpen(TrayPanelMode mode) async {
     final controller = _controller;
     if (controller == null) return;
     final anchor = _anchor;
-    final position = anchor == null
+    final isMacOS = PlatformInfo.detect().kind == PlatformKind.macos;
+    var position = anchor == null
         ? null
-        : trayPanelPositionFor(mode: mode, anchor: anchor);
+        : trayPanelPositionFor(
+            mode: mode,
+            anchor: anchor,
+            showCaret: isMacOS,
+            preferAbove: !isMacOS,
+          );
+    if (position == null && !isMacOS) {
+      position = await _fallbackPosition(mode);
+    }
     final payload = <String, Object?>{
       'mode': mode.name,
       'locale': _locale,
@@ -229,7 +282,11 @@ class QuickPanelManager {
     final mode = _mode;
     final controller = _controller;
     if (mode == null || controller == null) return;
-    final position = trayPanelPositionFor(mode: mode, anchor: bounds);
+    final position = trayPanelPositionFor(
+      mode: mode,
+      anchor: bounds,
+      showCaret: true,
+    );
     try {
       await controller.invokeMethod('position', {
         'x': position.dx,

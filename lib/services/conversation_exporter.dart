@@ -33,9 +33,9 @@ class ConversationExporter {
     final at = now ?? DateTime.now();
     final archive = Archive();
     final markdown = _markdown(conversation, messages, at);
-    final json = const JsonEncoder.withIndent('  ').convert(
-      _json(conversation, messages, at),
-    );
+    final json = const JsonEncoder.withIndent(
+      '  ',
+    ).convert(_json(conversation, messages, at));
 
     void add(String name, String content) {
       final bytes = utf8.encode(content);
@@ -142,8 +142,7 @@ class ConversationExporter {
           buffer
             ..writeln('## Cici · ${_time(message.createdAt)}')
             ..writeln();
-          if (message.thinking != null &&
-              message.thinking!.trim().isNotEmpty) {
+          if (message.thinking != null && message.thinking!.trim().isNotEmpty) {
             buffer
               ..writeln('<details><summary>思考过程</summary>')
               ..writeln()

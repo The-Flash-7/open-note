@@ -48,17 +48,41 @@ class AiModelInfo {
       'outputPricePerMillion': outputPricePerMillion,
   };
 
-  factory AiModelInfo.fromJson(Map<String, Object?> json) => AiModelInfo(
-    id: (json['id'] ?? '').toString(),
-    name: json['name'] as String?,
-    contextWindow: Json.asInt(json['contextWindow']),
-    maxOutputTokens: Json.asInt(json['maxOutputTokens']) ?? 8192,
-    supportsTools: Json.asBool(json['supportsTools'], fallback: true),
-    supportsVision: Json.asBool(json['supportsVision']),
-    supportsReasoning: Json.asBool(json['supportsReasoning']),
-    inputPricePerMillion: Json.asDouble(json['inputPricePerMillion']),
-    outputPricePerMillion: Json.asDouble(json['outputPricePerMillion']),
-  );
+  factory AiModelInfo.fromJson(Map<String, Object?> json) {
+    final id = Json.asString(json['id'] ?? json['model'])?.trim() ?? '';
+    final name = Json.asString(json['name'] ?? json['display_name'])?.trim();
+    // Providers describe the same numbers differently: OpenAI-style endpoints
+    // use camelCase, DeepSeek publishes snake_case plus modalities/effort
+    // metadata, and a few gateways use the OpenAI SDK's `context_length`.
+    final contextWindow =
+        Json.asInt(json['contextWindow']) ??
+        Json.asInt(json['context_window']) ??
+        Json.asInt(json['context_length']) ??
+        Json.asInt(json['max_context_length']);
+    final maxOutputTokens =
+        Json.asInt(json['maxOutputTokens']) ??
+        Json.asInt(json['max_output_tokens']) ??
+        Json.asInt(json['max_completion_tokens']);
+    final modalities = Json.asList(
+      json['input_modalities'],
+    ).map((value) => value.toString().toLowerCase()).toSet();
+    // `effort` is DeepSeek's declaration that the model has a thinking mode;
+    // some OpenAI-compatible gateways use a plain boolean instead.
+    final hasEffort =
+        json['effort'] is Map && Json.asMap(json['effort']).isNotEmpty;
+    return AiModelInfo(
+      id: id,
+      name: name == null || name.isEmpty || name == id ? null : name,
+      contextWindow: contextWindow,
+      maxOutputTokens: maxOutputTokens ?? 8192,
+      supportsTools: Json.asBool(json['supportsTools'], fallback: true),
+      supportsVision:
+          Json.asBool(json['supportsVision']) || modalities.contains('image'),
+      supportsReasoning: Json.asBool(json['supportsReasoning']) || hasEffort,
+      inputPricePerMillion: Json.asDouble(json['inputPricePerMillion']),
+      outputPricePerMillion: Json.asDouble(json['outputPricePerMillion']),
+    );
+  }
 }
 
 class AiProviderConfig {
@@ -155,17 +179,45 @@ class AiProviderConfig {
 
   int get effectiveMaxOutput => maxOutputFor(defaultModel);
 
+  /// The base URL without a trailing slash or an accidentally pasted endpoint.
+  ///
+  /// People copy `.../v1/chat/completions` from a provider's example as often
+  /// as they copy the bare host, so both forms have to work for every derived
+  /// URL.
+  String get apiBaseUrl {
+    var base = baseUrl.trim();
+    while (base.endsWith('/')) {
+      base = base.substring(0, base.length - 1);
+    }
+    if (base.endsWith('/chat/completions')) {
+      base = base.substring(0, base.length - '/chat/completions'.length);
+    }
+    return base;
+  }
+
   String get chatCompletionsUrl {
-    final base = baseUrl.endsWith('/')
-        ? baseUrl.substring(0, baseUrl.length - 1)
-        : baseUrl;
+    final base = apiBaseUrl;
     if (protocol == AiProtocol.anthropic) {
       if (base.endsWith('/v1')) return '$base/messages';
       return '$base/v1/messages';
     }
-    if (base.endsWith('/chat/completions')) return base;
     if (base.endsWith('/v1')) return '$base/chat/completions';
     return '$base/v1/chat/completions';
+  }
+
+  /// Candidate URLs for listing models, in the order they should be tried.
+  ///
+  /// `/v1/models` is the OpenAI convention, but DeepSeek documents `/models`
+  /// on the bare host and some self-hosted gateways only expose one of the
+  /// two, so a 404 falls through to the other shape.
+  List<String> get modelsUrls {
+    final base = apiBaseUrl;
+    if (base.endsWith('/models')) return [base];
+    if (protocol == AiProtocol.anthropic) {
+      return [if (base.endsWith('/v1')) '$base/models' else '$base/v1/models'];
+    }
+    if (base.endsWith('/v1')) return ['$base/models'];
+    return ['$base/v1/models', '$base/models'];
   }
 
   AiProviderConfig copyWith({
@@ -281,22 +333,27 @@ class AiProviderPresets {
     name: 'DeepSeek',
     protocol: AiProtocol.openaiCompatible,
     baseUrl: 'https://api.deepseek.com',
-    defaultModel: 'deepseek-chat',
-    fastModel: 'deepseek-chat',
+    // `deepseek-chat` is still accepted as an alias, but `/models` now lists
+    // these two concrete models; the preset mirrors what the API actually
+    // returns so the first request and the fetched list agree.
+    defaultModel: 'deepseek-flash',
+    fastModel: 'deepseek-flash',
     supportsReasoningContent: true,
     models: [
       AiModelInfo(
-        id: 'deepseek-chat',
-        name: 'DeepSeek V3.2',
-        contextWindow: 128000,
-        maxOutputTokens: 8192,
+        id: 'deepseek-flash',
+        name: 'DeepSeek-V4.1-Flash',
+        contextWindow: 1048576,
+        maxOutputTokens: 393216,
         supportsTools: true,
+        supportsVision: true,
+        supportsReasoning: true,
       ),
       AiModelInfo(
-        id: 'deepseek-reasoner',
-        name: 'DeepSeek Reasoner',
-        contextWindow: 128000,
-        maxOutputTokens: 32768,
+        id: 'deepseek-v4-pro',
+        name: 'DeepSeek-V4-Pro',
+        contextWindow: 1048576,
+        maxOutputTokens: 393216,
         supportsTools: true,
         supportsReasoning: true,
       ),
@@ -314,7 +371,7 @@ class AiProviderPresets {
       AiModelInfo(
         id: 'gpt-5.1',
         name: 'GPT-5.1',
-        contextWindow: 400000,
+        contextWindow: 1000000,
         maxOutputTokens: 128000,
         supportsVision: true,
         supportsReasoning: true,
@@ -322,7 +379,7 @@ class AiProviderPresets {
       AiModelInfo(
         id: 'gpt-5-mini',
         name: 'GPT-5 mini',
-        contextWindow: 400000,
+        contextWindow: 1000000,
         maxOutputTokens: 65536,
         supportsVision: true,
         supportsReasoning: true,
@@ -341,7 +398,7 @@ class AiProviderPresets {
       AiModelInfo(
         id: 'claude-sonnet-4-5',
         name: 'Claude Sonnet 4.5',
-        contextWindow: 200000,
+        contextWindow: 1000000,
         maxOutputTokens: 64000,
         supportsVision: true,
         supportsReasoning: true,
@@ -349,7 +406,7 @@ class AiProviderPresets {
       AiModelInfo(
         id: 'claude-haiku-4-5',
         name: 'Claude Haiku 4.5',
-        contextWindow: 200000,
+        contextWindow: 1000000,
         maxOutputTokens: 32000,
         supportsVision: true,
         supportsReasoning: true,
@@ -407,16 +464,16 @@ abstract final class ModelContextWindows {
   static const List<(String, int)> _rules = [
     ('deepseek-v4', 1000000),
     ('deepseek-flash', 1000000),
-    ('deepseek-v3.2', 128000),
-    ('deepseek-v3', 128000),
-    ('deepseek-chat', 128000),
-    ('deepseek-reasoner', 128000),
-    ('deepseek', 128000),
-    ('gpt-5', 400000),
+    ('deepseek-v3.2', 1000000),
+    ('deepseek-v3', 1000000),
+    ('deepseek-chat', 1000000),
+    ('deepseek-reasoner', 1000000),
+    ('deepseek', 1000000),
+    ('gpt-5', 1000000),
     ('gpt-4.1', 1047576),
     ('gpt-4o', 128000),
     ('gpt-4', 128000),
-    ('claude', 200000),
+    ('claude', 1000000),
     ('gemini', 1048576),
     ('kimi', 256000),
     ('moonshot', 256000),
@@ -462,9 +519,13 @@ abstract final class ModelContextWindows {
 
   /// Short label for settings copy: 1M, 400k, 128k.
   static String label(int tokens) {
-    if (tokens >= 1000000 && tokens % 100000 == 0) {
+    // Providers publish rounded powers of two (1,048,576) as often as round
+    // decimal numbers; both read as "1M" rather than "1048.6k".
+    if (tokens >= 1000000) {
       final value = tokens / 1000000;
-      return '${value == value.roundToDouble() ? value.round() : value.toStringAsFixed(1)}M';
+      final rounded = value.roundToDouble();
+      if ((value - rounded).abs() < 0.05) return '${rounded.toInt()}M';
+      return '${value.toStringAsFixed(1)}M';
     }
     if (tokens >= 1000) {
       final value = tokens / 1000;

@@ -29,6 +29,70 @@ void main() {
     });
   });
 
+  group('editor layout', () {
+    test('notes open in preview by default', () {
+      expect(const AppSettings().editorMode, 'preview');
+    });
+
+    test('legacy settings without the field open in preview', () {
+      expect(
+        AppSettings.fromJson(const {'locale': 'zh'}).editorMode,
+        'preview',
+      );
+    });
+
+    test('the chosen layout survives a settings round trip', () {
+      final settings = AppSettings.fromJson(const {'editorMode': 'split'});
+      expect(settings.editorMode, 'split');
+      expect(AppSettings.fromJson(settings.toJson()).editorMode, 'split');
+      // Garbage in storage must not put the editor in an impossible state.
+      expect(
+        AppSettings.fromJson(const {'editorMode': 42}).editorMode,
+        'preview',
+      );
+    });
+  });
+
+  group('first-run defaults', () {
+    test('does not pre-create provider entries', () {
+      expect(AppSettings.initial().providers, isEmpty);
+    });
+
+    test('media timestamps are off unless the user turns them on', () {
+      expect(const AppSettings().mediaTimestamps, isFalse);
+      expect(
+        AppSettings.fromJson(const {'locale': 'zh'}).mediaTimestamps,
+        isFalse,
+      );
+      final enabled = AppSettings.fromJson(const {'mediaTimestamps': true});
+      expect(enabled.mediaTimestamps, isTrue);
+    });
+  });
+
+  group('media format mode', () {
+    test('defaults to balanced and migrates the old faithful name', () {
+      expect(const AppSettings().mediaFormatMode, 'balanced');
+      expect(
+        AppSettings.fromJson(const {
+          'mediaFormatMode': 'faithful',
+        }).mediaFormatMode,
+        'smart',
+      );
+      expect(
+        AppSettings.fromJson(const {
+          'mediaFormatMode': 'verbatim',
+        }).mediaFormatMode,
+        'verbatim',
+      );
+      expect(
+        AppSettings.fromJson(const {
+          'mediaFormatMode': 'garbage',
+        }).mediaFormatMode,
+        'balanced',
+      );
+    });
+  });
+
   group('transcription language', () {
     test('defaults to Chinese and round trips', () {
       expect(const AppSettings().transcriptionLanguage, 'zh');

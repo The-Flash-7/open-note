@@ -388,7 +388,8 @@ class _SkillsPageState extends State<SkillsPage> implements SectionRefreshable {
                     spacing: 5,
                     runSpacing: 4,
                     children: [
-                      for (final tag in skill.manifest.tags) _TagChip(label: tag),
+                      for (final tag in skill.manifest.tags)
+                        _TagChip(label: tag),
                     ],
                   ),
                 ),
@@ -582,16 +583,18 @@ class _TagChip extends StatelessWidget {
         color: agent ? palette.brandSoft : palette.surfaceSunken,
         borderRadius: BorderRadius.circular(4),
         border: Border.all(
-          color: agent
-              ? palette.brand.withValues(alpha: 0.28)
-              : palette.border,
+          color: agent ? palette.brand.withValues(alpha: 0.28) : palette.border,
         ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (agent) ...[
-            Icon(Icons.auto_awesome_rounded, size: 9, color: palette.brandStrong),
+            Icon(
+              Icons.auto_awesome_rounded,
+              size: 9,
+              color: palette.brandStrong,
+            ),
             const SizedBox(width: 3),
           ],
           Text(

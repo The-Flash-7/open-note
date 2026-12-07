@@ -35,6 +35,29 @@ void main() {
     expect(content, contains('## 正文\n未生成正文。'));
   });
 
+  test('balanced only inserts paragraph breaks', () {
+    const raw = '第一句话。第二句话。第三句话。第四句话。';
+    final result = balanceTranscriptParagraphs(raw, charsPerParagraph: 6);
+    expect(
+      result.replaceAll(RegExp(r'\s+'), ''),
+      raw.replaceAll(RegExp(r'\s+'), ''),
+    );
+    expect(result, contains('\n\n'));
+  });
+
+  test('balanced groups timestamped lines without rewriting them', () {
+    const raw =
+        '[00:00] 一\n[00:01] 二\n[00:02] 三\n[00:03] 四\n'
+        '[00:04] 五\n[00:05] 六';
+    final result = balanceTranscriptParagraphs(raw, linesPerParagraph: 3);
+    expect(result, contains('[00:00] 一\n[00:01] 二\n[00:02] 三'));
+    expect(result, contains('\n\n[00:03] 四'));
+    expect(
+      result.replaceAll(RegExp(r'\s+'), ''),
+      raw.replaceAll(RegExp(r'\s+'), ''),
+    );
+  });
+
   test('AI section headings are demoted under 正文', () {
     expect(
       demoteMarkdownHeadings('## 要点\n内容\n### 已有小节'),

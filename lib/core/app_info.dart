@@ -8,13 +8,13 @@ import 'dart:io';
 ///
 /// Flutter does not expose the pubspec version at runtime without another
 /// plugin, so this is the single place to update it. Keep it in sync with
-/// `pubspec.yaml` (currently 3.2.14+46). `test/app_info_test.dart` fails when
+/// `pubspec.yaml` (currently 3.2.29+61). `test/app_info_test.dart` fails when
 /// the two drift, so a release bump cannot leave the in-app About page stale.
 class AppInfo {
   AppInfo._();
 
-  static const String version = '3.2.14';
-  static const int build = 46;
+  static const String version = '3.2.29';
+  static const int build = 61;
   static const String label = 'OpenNote $version';
 
   /// Installer suffix published in GitHub Releases for this platform.

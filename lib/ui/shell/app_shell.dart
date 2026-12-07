@@ -46,6 +46,17 @@ class _AppShellState extends State<AppShell> {
   ChatController? _chat;
   AppCommands? _commands;
   bool _booted = false;
+  bool _searchOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Shortcut dispatch through the focus tree is unreliable once focus lands
+    // on a node outside the shell (dialogs, the window caption, a stale text
+    // field). HardwareKeyboard receives every key the window gets, before
+    // focus routing, so ⌘K/⌘N work no matter what currently has focus.
+    HardwareKeyboard.instance.addHandler(_handleGlobalKey);
+  }
 
   @override
   void didChangeDependencies() {
@@ -115,10 +126,35 @@ class _AppShellState extends State<AppShell> {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleGlobalKey);
     _commands?.removeListener(_handleCommand);
     _notes?.dispose();
     _chat?.dispose();
     super.dispose();
+  }
+
+  /// Commands that must work regardless of which widget owns focus.
+  bool _handleGlobalKey(KeyEvent event) {
+    if (event is! KeyDownEvent) return false;
+    final keyboard = HardwareKeyboard.instance;
+    final primary = keyboard.isMetaPressed || keyboard.isControlPressed;
+    if (!primary || keyboard.isAltPressed) return false;
+    if (keyboard.isShiftPressed) {
+      if (event.logicalKey == LogicalKeyboardKey.keyA) {
+        AppScope.stateOf(context).toggleImmersive();
+        return true;
+      }
+      return false;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.keyK) {
+      unawaited(_openSearch());
+      return true;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.keyN) {
+      unawaited(_newNote());
+      return true;
+    }
+    return false;
   }
 
   Future<void> _openMediaImport() async {
@@ -129,23 +165,33 @@ class _AppShellState extends State<AppShell> {
     final notes = _notes;
     if (notes == null) return;
     final note = await notes.create();
+    if (!mounted) return;
     final state = AppScope.stateOf(context);
     state.setSection(AppSection.notes);
     if (note != null) state.selectNote(note.id);
   }
 
-  void _openSearch() {
+  Future<void> _openSearch() async {
     final notes = _notes;
     final chat = _chat;
-    if (notes == null || chat == null) return;
-    showCommandPalette(context, notes: notes, chat: chat);
+    if (notes == null || chat == null || _searchOpen) return;
+    _searchOpen = true;
+    try {
+      await showCommandPalette(context, notes: notes, chat: chat);
+    } finally {
+      _searchOpen = false;
+    }
   }
 
   Map<ShortcutActivator, VoidCallback> _shortcuts() => {
-    const SingleActivator(LogicalKeyboardKey.keyK, meta: true): _openSearch,
-    const SingleActivator(LogicalKeyboardKey.keyK, control: true): _openSearch,
-    const SingleActivator(LogicalKeyboardKey.keyN, meta: true): _newNote,
-    const SingleActivator(LogicalKeyboardKey.keyN, control: true): _newNote,
+    const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () =>
+        unawaited(_openSearch()),
+    const SingleActivator(LogicalKeyboardKey.keyK, control: true): () =>
+        unawaited(_openSearch()),
+    const SingleActivator(LogicalKeyboardKey.keyN, meta: true): () =>
+        unawaited(_newNote()),
+    const SingleActivator(LogicalKeyboardKey.keyN, control: true): () =>
+        unawaited(_newNote()),
     const SingleActivator(
       LogicalKeyboardKey.keyA,
       meta: true,
@@ -260,7 +306,7 @@ class _AppShellState extends State<AppShell> {
       body: Column(
         children: [
           AppTitleBar(
-            onSearch: _openSearch,
+            onSearch: () => unawaited(_openSearch()),
             onNewNote: _newNote,
             onImportMedia: _openMediaImport,
           ),

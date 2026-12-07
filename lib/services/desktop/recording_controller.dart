@@ -68,6 +68,30 @@ class RecordingController extends ChangeNotifier {
     RecordingPhase.error => '录音失败',
   };
 
+  /// Clears a previous failure when the panel is reopened.
+  ///
+  /// The panel is hidden, not destroyed, so its state (and the error from a
+  /// missing microphone) used to survive closing and reopening it. Only a
+  /// finished session is reset; an active, starting or processing recording is
+  /// left untouched.
+  void resetIfIdle() {
+    if (_phase != RecordingPhase.idle && _phase != RecordingPhase.error) {
+      return;
+    }
+    if (_phase == RecordingPhase.idle &&
+        _error == null &&
+        _elapsed == Duration.zero &&
+        _filePath == null) {
+      return;
+    }
+    _phase = RecordingPhase.idle;
+    _error = null;
+    _filePath = null;
+    _startedAt = null;
+    _elapsed = Duration.zero;
+    notifyListeners();
+  }
+
   Future<void> start({String? language}) async {
     if (_phase != RecordingPhase.idle && _phase != RecordingPhase.error) return;
     _language = normalizeTranscriptionLanguage(language);

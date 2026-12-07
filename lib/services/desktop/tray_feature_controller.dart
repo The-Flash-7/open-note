@@ -56,6 +56,7 @@ class TrayFeatureController {
   TrayFeatureController({
     required this.services,
     required this.onShowMain,
+    this.onInlinePanel,
     this.onRecordingChanged,
     this.onSpeechChanged,
   }) {
@@ -71,6 +72,10 @@ class TrayFeatureController {
 
   final AppServices services;
   final VoidCallback onShowMain;
+
+  /// Windows/Linux show quick actions inside the main window instead of the
+  /// secondary popover; see the inline panel dialogs.
+  final Future<void> Function(TrayPanelMode mode)? onInlinePanel;
   final ValueChanged<RecordingController>? onRecordingChanged;
   final ValueChanged<LiveSpeechController>? onSpeechChanged;
 
@@ -83,6 +88,13 @@ class TrayFeatureController {
   DateTime _lastProgressPush = DateTime.fromMillisecondsSinceEpoch(0);
 
   TrayPanelMode? get openPanelMode => _panel?.mode;
+
+  /// The running capture feature whose panel a tray click should reveal.
+  /// Recording wins if both somehow overlap because it owns the live mic.
+  TrayPanelMode? get activeCaptureMode => trayActiveCaptureMode(
+    recording: recording.isActive,
+    speech: speech.isActive,
+  );
 
   void bindPanel(QuickPanelManager panel) {
     _panel = panel;
@@ -119,6 +131,25 @@ class TrayFeatureController {
   bool get isMacOS => PlatformInfo.detect().kind == PlatformKind.macos;
 
   Future<void> open(TrayPanelMode mode, {Rect? anchor}) async {
+    // The panel window is hidden, not recreated, so a failed start would keep
+    // its error text on screen the next time it opens. Reset finished sessions
+    // only: an active recording/transcription must survive closing the panel.
+    switch (mode) {
+      case TrayPanelMode.recording:
+        recording.resetIfIdle();
+      case TrayPanelMode.realtime:
+        speech.resetIfIdle();
+      case TrayPanelMode.quickCapture:
+      case TrayPanelMode.mediaImport:
+        break;
+    }
+    final inline = onInlinePanel;
+    final kind = PlatformInfo.detect().kind;
+    if (inline != null &&
+        (kind == PlatformKind.windows || kind == PlatformKind.linux)) {
+      await inline(mode);
+      return;
+    }
     final settings = services.settings.settings;
     await _panel?.open(
       mode,
@@ -237,9 +268,10 @@ class TrayFeatureController {
       return {'ok': false, 'error': '请选择文件或粘贴链接'};
     }
     final title = (arguments['title'] ?? '').toString().trim();
+    final settings = services.settings.settings;
     final language = normalizeTranscriptionLanguage(
       (arguments['language'] ?? '').toString().isEmpty
-          ? services.settings.settings.transcriptionLanguage
+          ? settings.transcriptionLanguage
           : arguments['language']?.toString(),
     );
     final id = _beginTranscription(
@@ -250,6 +282,12 @@ class TrayFeatureController {
       sourceType: NoteSourceType.video,
       sourceLabel: path.isEmpty ? '网络音视频' : '本地文件',
       language: language,
+      // The tray popover has no mode/timestamp controls of its own. It must use
+      // the same 设置 → 音视频导入 preferences as the main wizard instead of
+      // hard-coded 平衡 + timestamps on.
+      formatMode: settings.mediaFormatMode,
+      modelTier: settings.mediaModel,
+      timestamps: settings.mediaTimestamps,
     );
     return {'ok': true, 'taskId': id};
   }
@@ -273,6 +311,9 @@ class TrayFeatureController {
     required NoteSourceType sourceType,
     required String sourceLabel,
     required String language,
+    String? formatMode,
+    String? modelTier,
+    bool? timestamps,
   }) {
     if (_mediaBusy) {
       if (kind == 'recording') {
@@ -291,6 +332,7 @@ class TrayFeatureController {
     _mediaTask = task;
     _mediaToken = CancellationToken();
     _mediaBusy = true;
+    final settings = services.settings.settings;
     unawaited(
       _runTranscription(
         task: task,
@@ -301,6 +343,9 @@ class TrayFeatureController {
         sourceType: sourceType,
         sourceLabel: sourceLabel,
         language: language,
+        formatMode: formatMode ?? settings.mediaFormatMode,
+        modelTier: modelTier ?? settings.mediaModel,
+        timestamps: timestamps ?? settings.mediaTimestamps,
       ),
     );
     _push('snapshot', snapshot());
@@ -316,6 +361,9 @@ class TrayFeatureController {
     required NoteSourceType sourceType,
     required String sourceLabel,
     required String language,
+    required String formatMode,
+    required String modelTier,
+    required bool timestamps,
   }) async {
     try {
       task.status = 'running';
@@ -325,9 +373,9 @@ class TrayFeatureController {
           ? await services.mediaImport.importUrl(
               url!,
               titleOverride: title,
-              formatMode: 'balanced',
-              modelTier: 'base',
-              timestamps: true,
+              formatMode: formatMode,
+              modelTier: modelTier,
+              timestamps: timestamps,
               language: language,
               cancellationToken: token,
               onProgress: _progressFor(task),
@@ -335,9 +383,9 @@ class TrayFeatureController {
           : await services.mediaImport.importFile(
               path,
               titleOverride: title,
-              formatMode: 'balanced',
-              modelTier: 'base',
-              timestamps: true,
+              formatMode: formatMode,
+              modelTier: modelTier,
+              timestamps: timestamps,
               sourceType: sourceType,
               sourceLabel: sourceLabel,
               language: language,
@@ -436,6 +484,7 @@ class TrayFeatureController {
       sourceType: NoteSourceType.audio,
       tempTranscriptPath: tempPath,
       duration: speech.elapsed,
+      formatMode: services.settings.settings.mediaFormatMode,
     );
     await services.system.notify(
       title: '笔记已生成',

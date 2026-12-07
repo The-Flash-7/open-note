@@ -15,6 +15,7 @@ import 'package:path/path.dart' as p;
 import '../../app/app_scope.dart';
 import '../../app/app_state.dart';
 import '../../core/cancellation.dart';
+import '../../domain/media_format_mode.dart';
 import '../../domain/transcription_language.dart';
 import '../../services/media/media_import_service.dart';
 import '../../services/media/media_tool_manager.dart';
@@ -54,21 +55,26 @@ class _MediaImportDialogState extends State<MediaImportDialog> {
   double? _progressValue;
   Map<MediaTool, MediaToolInfo> _tools = {};
   String _modelTier = 'base';
-  String _formatMode = 'balanced';
+  String _formatMode = MediaFormatModes.balanced;
   String _language = defaultTranscriptionLanguage;
   bool _languageLoaded = false;
   bool _timestamps = true;
   String _title = '';
   final List<String> _log = [];
+  final ScrollController _logScroll = ScrollController();
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_languageLoaded) return;
     _languageLoaded = true;
-    _language = normalizeTranscriptionLanguage(
-      AppScope.servicesOf(context).settings.settings.transcriptionLanguage,
-    );
+    final settings = AppScope.servicesOf(context).settings.settings;
+    // The wizard's controls are per-import overrides, so they start from the
+    // saved 音视频导入 preferences instead of resetting to hard-coded defaults.
+    _language = normalizeTranscriptionLanguage(settings.transcriptionLanguage);
+    _modelTier = settings.mediaModel;
+    _formatMode = MediaFormatModes.normalize(settings.mediaFormatMode);
+    _timestamps = settings.mediaTimestamps;
   }
 
   @override
@@ -104,6 +110,7 @@ class _MediaImportDialogState extends State<MediaImportDialog> {
   void dispose() {
     _url.dispose();
     _titleController.dispose();
+    _logScroll.dispose();
     super.dispose();
   }
 
@@ -270,6 +277,16 @@ class _MediaImportDialogState extends State<MediaImportDialog> {
         _log.add(progress.message);
         if (_log.length > 40) _log.removeAt(0);
       }
+    });
+    _scheduleLogScroll();
+  }
+
+  /// Keep the newest line visible when the log overflows. Jumping (rather than
+  /// animating) keeps up with whisper's frequent percentage updates.
+  void _scheduleLogScroll() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_logScroll.hasClients) return;
+      _logScroll.jumpTo(_logScroll.position.maxScrollExtent);
     });
   }
 
@@ -712,9 +729,9 @@ class _MediaImportDialogState extends State<MediaImportDialog> {
         _ChoiceWrap(
           value: _formatMode,
           options: const {
-            'faithful': '高保真',
-            'balanced': '平衡',
-            'verbatim': '逐字稿',
+            MediaFormatModes.smart: '智能优化',
+            MediaFormatModes.balanced: '平衡',
+            MediaFormatModes.verbatim: '逐字稿',
           },
           onChanged: (value) => setState(() => _formatMode = value),
         ),
@@ -744,7 +761,7 @@ class _MediaImportDialogState extends State<MediaImportDialog> {
                 const SizedBox(width: 7),
                 const Expanded(
                   child: Text(
-                    '尚未配置 AI 服务，将只生成逐字稿，不做结构化整理。',
+                    '尚未配置 AI 服务，智能优化和平衡将退化为本地段落切分，摘要为本地摘录。',
                     style: TextStyle(fontSize: 11),
                   ),
                 ),
@@ -808,7 +825,7 @@ class _MediaImportDialogState extends State<MediaImportDialog> {
                 border: Border.all(color: palette.border),
               ),
               child: ListView(
-                reverse: true,
+                controller: _logScroll,
                 children: [
                   for (final line in _log)
                     Padding(

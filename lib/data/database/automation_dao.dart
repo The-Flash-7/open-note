@@ -95,20 +95,15 @@ class AutomationDao {
   Future<void> recoverInterruptedRuns() async {
     final now = DateTime.now().millisecondsSinceEpoch;
     await _db.transaction((txn) async {
-      await txn.update(
-        'automations',
-        {'status': AutomationStatus.idle.name, 'updated_at': now},
-        where: "status = 'running'",
-      );
-      await txn.update(
-        'automation_runs',
-        {
-          'finished_at': now,
-          'status': AutomationStatus.failed.name,
-          'error': '应用退出，本次运行被中断',
-        },
-        where: 'finished_at IS NULL',
-      );
+      await txn.update('automations', {
+        'status': AutomationStatus.idle.name,
+        'updated_at': now,
+      }, where: "status = 'running'");
+      await txn.update('automation_runs', {
+        'finished_at': now,
+        'status': AutomationStatus.failed.name,
+        'error': '应用退出，本次运行被中断',
+      }, where: 'finished_at IS NULL');
     });
   }
 

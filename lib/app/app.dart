@@ -15,6 +15,10 @@ import '../ui/shell/app_shell.dart';
 import '../ui/shell/window_resize_edges.dart';
 import '../ui/theme/app_theme.dart';
 
+/// Root navigator, used by the Windows quick-capture dialog and the tray
+/// feature controller.
+final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
+
 class OpenNoteApp extends StatefulWidget {
   const OpenNoteApp({super.key, required this.services, this.appState});
 
@@ -53,6 +57,7 @@ class _OpenNoteAppState extends State<OpenNoteApp> {
           services: widget.services,
           state: _state,
           child: MaterialApp(
+            navigatorKey: appNavigatorKey,
             title: 'OpenNote',
             debugShowCheckedModeBanner: false,
             theme: AppTheme.light(),

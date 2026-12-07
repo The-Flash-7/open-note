@@ -234,6 +234,73 @@ class TextTools {
     return buffer.toString();
   }
 
+  /// Meta clauses a model likes to append to a task's description.
+  ///
+  /// "30 分钟后提醒休息，仅添加待办，不修改任何笔记。" is not a description of
+  /// the task; it is the user's instruction repeated back. Those clauses are
+  /// meaningless on a task card, so they are dropped before storage.
+  static final RegExp _taskMetaClause = RegExp(
+    r'^(仅|只|单独|只(需|要)?)\s*(添加|创建|新建|加|建)\s*(一条|一个|个)?\s*(待办|任务|提醒)'
+    r'|(不|勿|无需|不用|不必|不要)\s*(要|需|用)?\s*(修改|改动|动|编辑|写|更改|碰)\s*(任何|其他|其它|别的|其它)?\s*(笔记|文档|内容)'
+    r'|(请勿|不要|无需|别)\s*(重复|再)\s*(创建|添加|建)?'
+    r'|(仅|只)\s*(提醒|添加|记录)\s*(我|一下|即可|就好|就行)?\s*(即可|就好|就行)?$',
+    caseSensitive: false,
+  );
+
+  /// Splits after CJK/ASCII sentence separators, keeping the separator so the
+  /// text can be rejoined verbatim when nothing is dropped.
+  static List<String> _clauses(String text) {
+    final buffer = <String>[];
+    final current = StringBuffer();
+    for (final rune in text.runes) {
+      final char = String.fromCharCode(rune);
+      current.write(char);
+      if ('，。；、,;.!！？?'.contains(char)) {
+        buffer.add(current.toString());
+        current.clear();
+      }
+    }
+    if (current.isNotEmpty) buffer.add(current.toString());
+    return buffer;
+  }
+
+  /// Removes instruction echoes ("仅添加待办", "不修改任何笔记") from a task
+  /// detail while keeping the actual sentence intact.
+  static String? cleanTaskDetail(Object? raw) {
+    if (raw == null) return null;
+    var text = raw.toString();
+    text = text.replaceAll(
+      RegExp(
+        r'[（(]\s*任务\s*ID\s*[:：]?\s*[0-9A-Za-z-]{4,}\s*[）)]',
+        caseSensitive: false,
+      ),
+      '',
+    );
+    text = text.replaceAll(
+      RegExp(r'(注意|备注)\s*[:：][^。！？\n]*?(任务\s*ID|请勿重复|已创建|不必重复)[^。！？\n]*[。！？]?'),
+      '',
+    );
+    final kept = <String>[];
+    for (final clause in _clauses(text)) {
+      final bare = clause
+          .replaceAll(RegExp(r'^[\s，。；、,;.!！？?]+'), '')
+          .replaceAll(RegExp(r'[\s，。；、,;.!！？?]+$'), '');
+      if (bare.isEmpty) continue;
+      if (_taskMetaClause.hasMatch(bare)) continue;
+      kept.add(clause);
+    }
+    text = kept.join();
+    text = text
+        .replaceAll(RegExp(r'[ \t]{2,}'), ' ')
+        .replaceAll(RegExp(r'。{2,}'), '。')
+        .replaceAll(RegExp(r'^\s*[，。；、,;.]+'), '')
+        .trim();
+    // A dangling separator left behind by a dropped clause ("……休息，") is
+    // noise on a task card.
+    text = text.replaceFirst(RegExp(r'[，、,;；]\s*$'), '').trim();
+    return text.isEmpty ? null : text;
+  }
+
   static double similarity(String a, String b) {
     final left = toSearchText(a).split(' ').toSet();
     final right = toSearchText(b).split(' ').toSet();

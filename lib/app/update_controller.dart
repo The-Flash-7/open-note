@@ -213,7 +213,7 @@ class UpdateController extends ChangeNotifier {
   String _friendly(Object error) {
     if (error is UpdateException) return error.toString();
     if (error is DioException) {
-      return '网络请求失败：${error.message ?? error.type.name}';
+      return '网络连接中断，请检查网络后重试';
     }
     return error.toString();
   }

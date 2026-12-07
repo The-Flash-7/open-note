@@ -4,6 +4,7 @@
 import '../core/json.dart';
 import 'ai_provider.dart';
 import 'note.dart';
+import 'media_format_mode.dart';
 import 'transcription_language.dart';
 
 class AppSettings {
@@ -25,6 +26,7 @@ class AppSettings {
     this.ragEnabled = true,
     this.embeddingMode = 'local',
     this.embeddingModel,
+    this.localEmbeddingVariant,
     this.ragTopK = 8,
     this.autoExtractEvents = true,
     this.approvalMode = 'risky',
@@ -39,7 +41,7 @@ class AppSettings {
     this.customInstructions,
     this.mediaModel = 'base',
     this.mediaFormatMode = 'balanced',
-    this.mediaTimestamps = true,
+    this.mediaTimestamps = false,
     this.mediaGpu = true,
     this.transcriptionLanguage = 'zh',
     this.cookieBrowser,
@@ -52,6 +54,7 @@ class AppSettings {
     this.autoCheckUpdate = true,
     this.defaultNoteFormat = NoteFormat.plainText,
     this.exportDirectory = '',
+    this.editorMode = 'preview',
     this.hybridSearch = true,
     this.contextCompaction = true,
     this.multiAgentEnabled = true,
@@ -79,6 +82,10 @@ class AppSettings {
   final bool ragEnabled;
   final String embeddingMode;
   final String? embeddingModel;
+
+  /// Selected local ONNX variant (`fp16`, `quantized`, `q4`). Null means the
+  /// service picks the installed variant or the recommended default.
+  final String? localEmbeddingVariant;
   final int ragTopK;
   final bool hybridSearch;
 
@@ -110,6 +117,12 @@ class AppSettings {
 
   /// Where exported PDFs/archives go; empty means the system Downloads folder.
   final String exportDirectory;
+
+  /// How the note editor lays out: `write`, `split` or `preview`. Notes open in
+  /// reading mode by default so a note you open is a note you can read; the
+  /// choice sticks across navigation and relaunches instead of snapping back
+  /// to split view every time the workspace is rebuilt.
+  final String editorMode;
 
   // Media
   final String mediaModel;
@@ -169,6 +182,7 @@ class AppSettings {
     bool? ragEnabled,
     String? embeddingMode,
     Object? embeddingModel = _unset,
+    Object? localEmbeddingVariant = _unset,
     int? ragTopK,
     bool? hybridSearch,
     bool? autoExtractEvents,
@@ -188,6 +202,7 @@ class AppSettings {
     bool? autoCheckUpdate,
     NoteFormat? defaultNoteFormat,
     String? exportDirectory,
+    String? editorMode,
     String? mediaModel,
     String? mediaFormatMode,
     bool? mediaTimestamps,
@@ -225,6 +240,9 @@ class AppSettings {
       embeddingModel: embeddingModel == _unset
           ? this.embeddingModel
           : embeddingModel as String?,
+      localEmbeddingVariant: localEmbeddingVariant == _unset
+          ? this.localEmbeddingVariant
+          : localEmbeddingVariant as String?,
       ragTopK: ragTopK ?? this.ragTopK,
       hybridSearch: hybridSearch ?? this.hybridSearch,
       autoExtractEvents: autoExtractEvents ?? this.autoExtractEvents,
@@ -246,6 +264,7 @@ class AppSettings {
       autoCheckUpdate: autoCheckUpdate ?? this.autoCheckUpdate,
       defaultNoteFormat: defaultNoteFormat ?? this.defaultNoteFormat,
       exportDirectory: exportDirectory ?? this.exportDirectory,
+      editorMode: editorMode ?? this.editorMode,
       mediaModel: mediaModel ?? this.mediaModel,
       mediaFormatMode: mediaFormatMode ?? this.mediaFormatMode,
       mediaTimestamps: mediaTimestamps ?? this.mediaTimestamps,
@@ -283,6 +302,7 @@ class AppSettings {
     'ragEnabled': ragEnabled,
     'embeddingMode': embeddingMode,
     'embeddingModel': embeddingModel,
+    'localEmbeddingVariant': localEmbeddingVariant,
     'ragTopK': ragTopK,
     'hybridSearch': hybridSearch,
     'autoExtractEvents': autoExtractEvents,
@@ -302,6 +322,7 @@ class AppSettings {
     'autoCheckUpdate': autoCheckUpdate,
     'defaultNoteFormat': defaultNoteFormat.name,
     'exportDirectory': exportDirectory,
+    'editorMode': editorMode,
     'mediaModel': mediaModel,
     'mediaFormatMode': mediaFormatMode,
     'mediaTimestamps': mediaTimestamps,
@@ -339,6 +360,7 @@ class AppSettings {
       ragEnabled: Json.asBool(json['ragEnabled'], fallback: true),
       embeddingMode: (json['embeddingMode'] ?? 'local').toString(),
       embeddingModel: json['embeddingModel'] as String?,
+      localEmbeddingVariant: json['localEmbeddingVariant'] as String?,
       ragTopK: Json.asInt(json['ragTopK']) ?? 8,
       hybridSearch: Json.asBool(json['hybridSearch'], fallback: true),
       autoExtractEvents: Json.asBool(json['autoExtractEvents'], fallback: true),
@@ -364,9 +386,18 @@ class AppSettings {
         orElse: () => NoteFormat.plainText,
       ),
       exportDirectory: (json['exportDirectory'] ?? '').toString(),
+      // Unknown or missing values fall back to preview: reading is the safe
+      // default and matches a first launch.
+      editorMode: switch ((json['editorMode'] ?? '').toString()) {
+        'write' => 'write',
+        'split' => 'split',
+        _ => 'preview',
+      },
       mediaModel: (json['mediaModel'] ?? 'base').toString(),
-      mediaFormatMode: (json['mediaFormatMode'] ?? 'balanced').toString(),
-      mediaTimestamps: Json.asBool(json['mediaTimestamps'], fallback: true),
+      mediaFormatMode: MediaFormatModes.normalize(
+        json['mediaFormatMode']?.toString(),
+      ),
+      mediaTimestamps: Json.asBool(json['mediaTimestamps'], fallback: false),
       mediaGpu: Json.asBool(json['mediaGpu'], fallback: true),
       transcriptionLanguage: normalizeTranscriptionLanguage(
         json['transcriptionLanguage']?.toString(),
@@ -385,7 +416,11 @@ class AppSettings {
   }
 
   factory AppSettings.initial() {
-    return AppSettings(providers: AiProviderPresets.all());
+    // Do not pre-create provider entries. The old list seeded five presets, so
+    // a fresh install looked like five usable AI services were already
+    // configured. The AI settings screen offers the same presets as a template
+    // gallery; onboarding upserts the one the user actually configures.
+    return AppSettings();
   }
 }
 

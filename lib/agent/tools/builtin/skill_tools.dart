@@ -123,7 +123,8 @@ List<ToolDefinition> buildSkillTools(ToolDependencies deps) {
         try {
           final tags = <String>{
             SkillTags.agentCreated,
-            for (final tag in (args['tags'] as List?)?.cast<String>() ?? const [])
+            for (final tag
+                in (args['tags'] as List?)?.cast<String>() ?? const [])
               if (tag.trim().isNotEmpty) tag.trim(),
           }.toList();
           final created = await deps.skills.create(

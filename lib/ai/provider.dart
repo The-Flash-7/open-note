@@ -24,7 +24,10 @@ abstract class AiProvider {
       final models = await fetchModels();
       return models.isNotEmpty;
     } catch (_) {
-      return config.isConfigured;
+      // A filled-in form is not a working connection: reporting success here
+      // would hide a wrong key or URL behind a green toast, which is exactly
+      // how the model picker ended up showing the built-in preset list.
+      return false;
     }
   }
 }

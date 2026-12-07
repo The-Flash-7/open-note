@@ -48,8 +48,7 @@ class PlatformInfo {
   /// Whether the app draws its own minimise / maximise / close buttons.
   bool get drawsOwnWindowControls =>
       isDesktop &&
-      (chromeKind == PlatformKind.windows ||
-          chromeKind == PlatformKind.linux);
+      (chromeKind == PlatformKind.windows || chromeKind == PlatformKind.linux);
 
   bool get supportsWindowManager =>
       kind == PlatformKind.macos ||

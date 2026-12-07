@@ -6,16 +6,23 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../core/logger.dart';
 import '../core/platform_info.dart';
 import '../domain/app_settings.dart';
+import 'embedding_model_files.dart';
 
 /// Owns the optional local Python engine. The app must stay usable when the
 /// engine is missing, so every call has a deterministic fallback.
-class PythonGateway {
+///
+/// This is a [ChangeNotifier] because the settings page shows the live engine
+/// state. The first launch after installing the app can spend a while on the
+/// Gatekeeper scan of the freshly extracted binary, so "starting" is a real
+/// state users need to see instead of a permanent "not running".
+class PythonGateway extends ChangeNotifier {
   PythonGateway();
 
   Process? _process;
@@ -25,6 +32,7 @@ class PythonGateway {
   Future<bool>? _startFuture;
 
   bool get isRunning => _process != null && _baseUrl != null;
+  bool get isStarting => _starting || _startFuture != null;
   String? get baseUrl => _baseUrl;
   String? get token => _token;
 
@@ -37,15 +45,18 @@ class PythonGateway {
     }
     if (await _healthy()) return true;
     if (_startFuture != null) return _startFuture!;
-    _startFuture = _start(supportDirectory);
+    _startFuture = _start(supportDirectory, settings);
+    notifyListeners();
     final result = await _startFuture!;
     _startFuture = null;
+    notifyListeners();
     return result;
   }
 
-  Future<bool> _start(Directory supportDirectory) async {
+  Future<bool> _start(Directory supportDirectory, AppSettings? settings) async {
     if (_starting) return false;
     _starting = true;
+    notifyListeners();
     try {
       final executable = _findExecutable(supportDirectory);
       if (executable == null) {
@@ -70,19 +81,36 @@ class PythonGateway {
         '--parent-pid',
         '$pid',
       ];
-      final modelDir = p.join(
-        supportDirectory.path,
-        'models',
-        'embedding-gemma',
-        'fp16',
-      );
-      if (Directory(modelDir).existsSync()) {
-        args.addAll(['--model-dir', modelDir]);
+      final modelFiles = EmbeddingModelFiles(supportDirectory);
+      final requested = modelFiles.byId(settings?.localEmbeddingVariant);
+      final variant = (requested != null && modelFiles.isCompleteFor(requested))
+          ? requested
+          : modelFiles.installedVariant;
+      if (variant != null) {
+        args.addAll(['--model-dir', modelFiles.variantDirectory(variant).path]);
       }
 
       final workingDirectory = executable.endsWith('.py')
           ? p.dirname(executable)
           : p.dirname(executable);
+
+      File? engineLog;
+      try {
+        engineLog = File(p.join(supportDirectory.path, 'engine.log'));
+        await engineLog.writeAsString(
+          '${DateTime.now().toIso8601String()} starting $executable\n',
+        );
+      } catch (_) {
+        engineLog = null;
+      }
+      void appendLog(String source, String line) {
+        try {
+          engineLog?.writeAsStringSync(
+            '${DateTime.now().toIso8601String()} [$source] $line\n',
+            mode: FileMode.append,
+          );
+        } catch (_) {}
+      }
 
       _process = await Process.start(
         executable.endsWith('.py') ? _pythonExecutable() : executable,
@@ -91,24 +119,38 @@ class PythonGateway {
         environment: {'OPENNOTE_ENGINE_TOKEN': token, 'PYTHONUNBUFFERED': '1'},
       );
       _process!.stdout.listen((data) {
-        AppLogger.instance.debug('python', utf8.decode(data).trim());
+        final text = utf8.decode(data).trim();
+        AppLogger.instance.debug('python', text);
+        appendLog('stdout', text);
       });
       _process!.stderr.listen((data) {
-        AppLogger.instance.warn('python', utf8.decode(data).trim());
+        final text = utf8.decode(data).trim();
+        AppLogger.instance.warn('python', text);
+        appendLog('stderr', text);
       });
       _process!.exitCode.then((code) {
         AppLogger.instance.warn('python', 'Engine exited with code $code');
+        appendLog('exit', 'engine exited with code $code');
         _process = null;
         _baseUrl = null;
+        notifyListeners();
       });
 
       _baseUrl = 'http://127.0.0.1:$port';
       _token = token;
 
-      for (var i = 0; i < 50; i++) {
+      // The first launch after install can be much slower than later ones:
+      // macOS scans the freshly extracted 60 MB binary, and a cold ONNX load
+      // adds a few more seconds. Timing out after 10s killed an engine that
+      // was still starting and left the settings page stuck on "not running"
+      // forever. Wait long enough for a cold start, and keep checking whether
+      // the process died instead of only counting iterations.
+      const attempts = 300; // 300 x 200 ms = 60 s
+      for (var i = 0; i < attempts; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 200));
         if (await _healthy()) {
           AppLogger.instance.info('python', 'Engine ready at $_baseUrl');
+          notifyListeners();
           return true;
         }
         if (_process == null) return false;
@@ -126,11 +168,16 @@ class PythonGateway {
       return false;
     } finally {
       _starting = false;
+      notifyListeners();
     }
   }
 
   String? _findExecutable(Directory supportDirectory) {
     final candidates = <String>[
+      if (Platform.isWindows)
+        p.join(supportDirectory.path, 'engine', 'opennote-engine.exe'),
+      if (!Platform.isWindows)
+        p.join(supportDirectory.path, 'engine', 'opennote-engine'),
       p.join(supportDirectory.path, 'engine', 'opennote-engine'),
       p.join(supportDirectory.path, 'engine', 'opennote-engine.exe'),
       p.join(supportDirectory.path, 'engine', 'main.py'),
@@ -142,13 +189,17 @@ class PythonGateway {
     return null;
   }
 
+  /// Interpreter used only for the source fallback (`engine/main.py`).
+  ///
+  /// Packaged builds use the bundled `opennote-engine[.exe]` and never reach
+  /// this method. An explicit `OPENNOTE_PYTHON` is for developers who want a
+  /// specific environment; otherwise use the interpreter already on PATH.
+  /// Do not guess Miniforge/Anaconda layout here: those paths are specific to
+  /// one build machine and do not exist on other users' computers.
   String _pythonExecutable() {
-    final home = Platform.environment['HOME'];
-    final miniforge = home == null
-        ? null
-        : p.join(home, 'miniforge3', 'bin', 'python3');
-    if (miniforge != null && File(miniforge).existsSync()) return miniforge;
-    return 'python3';
+    final override = Platform.environment['OPENNOTE_PYTHON']?.trim();
+    if (override != null && override.isNotEmpty) return override;
+    return Platform.isWindows ? 'python' : 'python3';
   }
 
   Future<int> _freePort() async {
@@ -233,8 +284,33 @@ class PythonGateway {
   }
 
   Future<void> stop() async {
-    _process?.kill();
+    final process = _process;
+    final wasRunning = process != null || _baseUrl != null;
     _process = null;
     _baseUrl = null;
+    process?.kill();
+    // Give the PyInstaller bootloader (and its Python child) time to release
+    // the ONNX files. On Windows a loaded model file stays locked otherwise,
+    // which breaks switching variants. The child also exits by itself when its
+    // parent pid disappears, so this is bounded by the timeout.
+    try {
+      await process?.exitCode.timeout(const Duration(seconds: 5));
+    } catch (_) {}
+    if (wasRunning) notifyListeners();
+  }
+
+  /// Restarts the engine so a newly installed model directory is picked up.
+  ///
+  /// `--model-dir` is fixed at process start; without a restart the engine
+  /// would keep serving `/v1/embed` with `503 model directory not configured`.
+  Future<bool> restart({
+    required Directory supportDirectory,
+    AppSettings? settings,
+  }) async {
+    await stop();
+    return ensureStarted(
+      supportDirectory: supportDirectory,
+      settings: settings,
+    );
   }
 }

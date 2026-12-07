@@ -65,7 +65,10 @@ class _EditorPaneState extends State<EditorPane> {
   final FocusNode _contentFocus = FocusNode();
   final FocusNode _titleFocus = FocusNode();
   String? _noteId;
-  _EditorMode _mode = _EditorMode.write;
+  // Mirrors `AppState.editorMode`. The workspace is torn down whenever the
+  // user visits Tasks, Skills or Settings, so the layout has to live outside
+  // this widget or it snaps back to split view on every return.
+  _EditorMode _mode = _EditorMode.preview;
   bool _modeInitialized = false;
 
   NotesController get notes => widget.notes;
@@ -98,7 +101,9 @@ class _EditorPaneState extends State<EditorPane> {
     super.didChangeDependencies();
     if (!_modeInitialized) {
       _modeInitialized = true;
-      _mode = widget.compact ? _EditorMode.write : _EditorMode.split;
+      _mode = widget.compact
+          ? _EditorMode.write
+          : _modeFromName(widget.appState.editorMode);
       if (kDebugMode) {
         final devMode = Platform.environment['OPENNOTE_DEV_EDITOR_MODE'];
         _mode = switch (devMode) {
@@ -110,6 +115,20 @@ class _EditorPaneState extends State<EditorPane> {
       }
     }
   }
+
+  /// Switching layout is a preference, not note content: remember it in the
+  /// shell state so leaving Notes and coming back keeps the same view.
+  void _chooseMode(_EditorMode mode) {
+    if (_mode == mode) return;
+    setState(() => _mode = mode);
+    if (!widget.compact) widget.appState.setEditorMode(mode.name);
+  }
+
+  static _EditorMode _modeFromName(String name) => switch (name) {
+    'write' => _EditorMode.write,
+    'split' => _EditorMode.split,
+    _ => _EditorMode.preview,
+  };
 
   @override
   void dispose() {
@@ -138,6 +157,17 @@ class _EditorPaneState extends State<EditorPane> {
       _noteId = note.id;
       _title.text = note.title;
       _content.text = note.content;
+      // A brand-new note should be ready to type into: preview is the default
+      // for reading a note, but "new note" means "write one now". This is a
+      // one-off override and is not persisted, so opening an existing note
+      // later still uses the remembered layout.
+      if (!widget.compact && notes.lastCreatedId == note.id) {
+        notes.consumeCreated(note.id);
+        _mode = _EditorMode.write;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _noteId == note.id) _titleFocus.requestFocus();
+        });
+      }
       setState(() {});
       return;
     }
@@ -881,20 +911,20 @@ class _EditorPaneState extends State<EditorPane> {
             selected: _mode == _EditorMode.write,
             icon: Icons.edit_outlined,
             tooltip: context.tr('编辑'),
-            onTap: () => setState(() => _mode = _EditorMode.write),
+            onTap: () => _chooseMode(_EditorMode.write),
           ),
           if (!widget.compact)
             _ModeButton(
               selected: _mode == _EditorMode.split,
               icon: Icons.vertical_split_rounded,
               tooltip: context.tr('分栏'),
-              onTap: () => setState(() => _mode = _EditorMode.split),
+              onTap: () => _chooseMode(_EditorMode.split),
             ),
           _ModeButton(
             selected: _mode == _EditorMode.preview,
             icon: Icons.visibility_outlined,
             tooltip: context.tr('预览'),
-            onTap: () => setState(() => _mode = _EditorMode.preview),
+            onTap: () => _chooseMode(_EditorMode.preview),
           ),
         ],
       ),
@@ -1050,33 +1080,41 @@ class _EditorPaneState extends State<EditorPane> {
             constraints: const BoxConstraints(
               maxWidth: AppTokens.contentMaxWidth,
             ),
-            child: content.trim().isEmpty
-                ? const EmptyState(
-                    icon: Icons.visibility_outlined,
-                    title: '预览会显示在这里',
-                    compact: true,
-                  )
-                : switch (note.format) {
-                    NoteFormat.markdown => MarkdownView(
-                      data: content,
-                      noteId: note.id,
-                      onTapLink: (url) {
-                        AppToast.show(context, '链接：$url');
-                      },
-                    ),
-                    NoteFormat.plainText => SelectableText(
-                      content,
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        height: 1.8,
-                        color: palette.noteText,
+            // A loosely constrained SelectableText shrink-wraps to its longest
+            // line; Center then centers that narrow block and short notes look
+            // centered. Filling the reading column keeps text anchored to the
+            // left, like a normal document.
+            child: SizedBox(
+              width: double.infinity,
+              child: content.trim().isEmpty
+                  ? const EmptyState(
+                      icon: Icons.visibility_outlined,
+                      title: '预览会显示在这里',
+                      compact: true,
+                    )
+                  : switch (note.format) {
+                      NoteFormat.markdown => MarkdownView(
+                        data: content,
+                        noteId: note.id,
+                        onTapLink: (url) {
+                          AppToast.show(context, '链接：$url');
+                        },
                       ),
-                    ),
-                    NoteFormat.code => _buildCodePreview(
-                      context,
-                      note,
-                      content,
-                    ),
-                  },
+                      NoteFormat.plainText => SelectableText(
+                        content,
+                        textAlign: TextAlign.left,
+                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                          height: 1.8,
+                          color: palette.noteText,
+                        ),
+                      ),
+                      NoteFormat.code => _buildCodePreview(
+                        context,
+                        note,
+                        content,
+                      ),
+                    },
+            ),
           ),
         ),
       ),

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Build the standalone OpenNote engine and refresh the source fallback zip.
+# Windows without Git Bash: use scripts/build_engine.py or scripts/build_engine.bat.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -18,6 +19,8 @@ mkdir -p .pyinstaller/engine
   --specpath .pyinstaller \
   --collect-all onnxruntime \
   --collect-all tokenizers \
+  --exclude-module onnxruntime.quantization \
+  --exclude-module onnx \
   engine/main.py
 
 case "$(uname -s)" in

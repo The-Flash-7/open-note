@@ -56,6 +56,29 @@ class LiveSpeechController extends ChangeNotifier {
     LiveSpeechPhase.error => '实时转录失败',
   };
 
+  /// Clears a previous failure when the panel is reopened; an in-flight
+  /// transcription is never touched. Keeps the popover from showing a stale
+  /// "no speech service" error after it was closed and opened again.
+  void resetIfIdle() {
+    if (_phase != LiveSpeechPhase.idle && _phase != LiveSpeechPhase.error) {
+      return;
+    }
+    if (_phase == LiveSpeechPhase.idle &&
+        _error == null &&
+        _text.isEmpty &&
+        _tempPath == null &&
+        _elapsed == Duration.zero) {
+      return;
+    }
+    _phase = LiveSpeechPhase.idle;
+    _error = null;
+    _text = '';
+    _tempPath = null;
+    _startedAt = null;
+    _elapsed = Duration.zero;
+    notifyListeners();
+  }
+
   Future<void> start() async {
     if (_phase != LiveSpeechPhase.idle && _phase != LiveSpeechPhase.error) {
       return;

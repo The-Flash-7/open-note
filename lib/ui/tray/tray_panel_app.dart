@@ -51,8 +51,12 @@ Future<void> runTrayPanelApp(
   final macos = arguments['macos'] == true || Platform.isMacOS;
 
   await windowManager.ensureInitialized();
+  final showCaret = Platform.isMacOS;
   final options = WindowOptions(
-    size: Size(trayPanelWindowWidth(mode), trayPanelWindowHeight(mode)),
+    size: Size(
+      trayPanelWindowWidth(mode),
+      trayPanelWindowHeight(mode, showCaret: showCaret),
+    ),
     center: false,
     title: 'OpenNote',
     titleBarStyle: TitleBarStyle.hidden,
@@ -67,13 +71,24 @@ Future<void> runTrayPanelApp(
   );
   await windowManager.waitUntilReadyToShow(options, () async {
     await windowManager.setPreventClose(true);
-    await windowManager.setResizable(false);
-    await windowManager.setAlwaysOnTop(true);
     if (!Platform.isMacOS) {
+      // `titleBarStyle: hidden` still leaves the Windows/Linux non-client
+      // frame in place, which is the thin dark outline and native shadow
+      // visible around the floating card. Remove the frame entirely.
+      await windowManager.setAsFrameless();
       await windowManager.setSkipTaskbar(true);
     }
-    // The card, caret and shadow are painted by Flutter. The native window is
-    // only a transparent canvas, so it must not add its own title-bar shadow.
+    // On Windows, window_manager answers every WM_NCHITTEST with HTNOWHERE
+    // while a window is marked non-resizable. That makes the whole panel
+    // click-through, so text fields can never take focus. The native frame is
+    // gone on Windows/Linux, and macOS keeps its own window controls hidden;
+    // there is no resize border left to protect.
+    if (!Platform.isWindows) {
+      await windowManager.setResizable(false);
+    }
+    await windowManager.setAlwaysOnTop(true);
+    // The card (and the macOS caret) are painted by Flutter. The native
+    // window is only a transparent canvas, so it must not add its own shadow.
     await windowManager.setHasShadow(false);
     await windowManager.setBackgroundColor(Colors.transparent);
   });
@@ -85,6 +100,7 @@ Future<void> runTrayPanelApp(
       locale: locale,
       theme: theme,
       macos: macos,
+      showCaret: showCaret,
     ),
   );
 }
@@ -96,6 +112,7 @@ class _TrayPanelApp extends StatefulWidget {
     required this.locale,
     required this.theme,
     required this.macos,
+    required this.showCaret,
   });
 
   final WindowController controller;
@@ -103,6 +120,7 @@ class _TrayPanelApp extends StatefulWidget {
   final String locale;
   final String theme;
   final bool macos;
+  final bool showCaret;
 
   @override
   State<_TrayPanelApp> createState() => _TrayPanelAppState();
@@ -114,6 +132,13 @@ class _TrayPanelAppState extends State<_TrayPanelApp> with WindowListener {
   late String _locale = widget.locale;
   late String _theme = widget.theme;
   Timer? _stateTimer;
+  Timer? _activationRetry;
+  int? _windowHandle;
+  // The panel window is reused. Media import is a one-shot form, so every tray
+  // open gets a fresh widget state (empty URL/title, no old error). Recording
+  // and live transcription are intentionally not reset this way: their active
+  // session must survive closing and reopening the popover.
+  int _openSerial = 0;
 
   @override
   void initState() {
@@ -121,9 +146,61 @@ class _TrayPanelAppState extends State<_TrayPanelApp> with WindowListener {
     windowManager.addListener(this);
     _bindController();
     _client.init();
+    unawaited(_resolveWindowHandle());
     _stateTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       unawaited(_refreshState());
     });
+  }
+
+  Future<void> _resolveWindowHandle() async {
+    try {
+      _windowHandle = await windowManager.getId();
+    } catch (_) {
+      // The handle is only needed for the Windows activation workaround.
+    }
+  }
+
+  /// Windows creates the panel on the same platform thread as the main window,
+  /// so `window_manager.focus()` cannot change the thread's active window. Ask
+  /// the main engine to activate it from the runner's platform thread instead.
+  ///
+  /// The shell restores focus to the main window right after the tray menu
+  /// closes, which can land after the first activation. Keep re-asserting the
+  /// panel for a short window instead of relying on a single call.
+  void _activateWindowsPanel({bool retry = false}) {
+    if (!Platform.isWindows) return;
+    unawaited(_activateWindowsPanelOnce());
+    if (!retry) return;
+    _activationRetry?.cancel();
+    var attempts = 0;
+    // The first open races window creation, so the native handle may not be
+    // known yet. Keep retrying for ~1.5s; the shell can also restore the main
+    // window after the tray menu closes, so one successful activation is not
+    // enough.
+    _activationRetry = Timer.periodic(const Duration(milliseconds: 150), (
+      timer,
+    ) async {
+      attempts++;
+      if (!mounted || attempts > 10) {
+        timer.cancel();
+        return;
+      }
+      await _activateWindowsPanelOnce();
+    });
+  }
+
+  Future<void> _activateWindowsPanelOnce() async {
+    var handle = _windowHandle;
+    if (handle == null) {
+      await _resolveWindowHandle();
+      handle = _windowHandle;
+    }
+    if (handle == null || !mounted) return;
+    try {
+      await _bridge.invokeMethod('panel.activate', {'handle': handle});
+    } catch (_) {
+      // The main engine may already be shutting down.
+    }
   }
 
   Future<void> _bindController() async {
@@ -154,10 +231,10 @@ class _TrayPanelAppState extends State<_TrayPanelApp> with WindowListener {
         if (position != null) {
           final size = Size(
             trayPanelWindowWidth(_mode),
-            trayPanelWindowHeight(_mode),
+            trayPanelWindowHeight(_mode, showCaret: widget.showCaret),
           );
           await windowManager.setPosition(
-            await _clampToDisplay(position, size),
+            await _clampToDisplay(position, size, showCaret: widget.showCaret),
           );
         }
         return {'ok': true};
@@ -193,22 +270,40 @@ class _TrayPanelAppState extends State<_TrayPanelApp> with WindowListener {
 
   Future<void> _switchMode(TrayPanelMode mode, {Offset? position}) async {
     if (!mounted) return;
-    setState(() => _mode = mode);
-    final size = Size(trayPanelWindowWidth(mode), trayPanelWindowHeight(mode));
+    setState(() {
+      _mode = mode;
+      _openSerial++;
+    });
+    final size = Size(
+      trayPanelWindowWidth(mode),
+      trayPanelWindowHeight(mode, showCaret: widget.showCaret),
+    );
     await windowManager.setSize(size);
     if (position != null) {
-      await windowManager.setPosition(await _clampToDisplay(position, size));
+      await windowManager.setPosition(
+        await _clampToDisplay(position, size, showCaret: widget.showCaret),
+      );
     } else {
       await windowManager.center();
     }
     await windowManager.show();
-    await windowManager.focus();
+    try {
+      await windowManager.focus();
+    } catch (_) {}
+    _activateWindowsPanel(retry: true);
+    // Do not call focus() again after this point. A delayed
+    // SetForegroundWindow can arrive after the user has clicked a text field
+    // and steal focus back from it.
   }
 
   /// Keeps the caret under the status item even when that item is close to a
   /// screen edge. The native window is only a couple of pixels wider than the
   /// card so the border is not clipped at the edge.
-  Future<Offset> _clampToDisplay(Offset position, Size size) async {
+  Future<Offset> _clampToDisplay(
+    Offset position,
+    Size size, {
+    required bool showCaret,
+  }) async {
     try {
       final displays = await screenRetriever.getAllDisplays();
       if (displays.isEmpty) return position;
@@ -222,7 +317,8 @@ class _TrayPanelAppState extends State<_TrayPanelApp> with WindowListener {
           extent.height,
         );
         return frame.contains(
-          position + Offset(size.width / 2, trayPanelCaretHeight),
+          position +
+              Offset(size.width / 2, showCaret ? trayPanelCaretHeight : 1),
         );
       }, orElse: () => displays.first);
       final origin = display.visiblePosition ?? Offset.zero;
@@ -235,7 +331,7 @@ class _TrayPanelAppState extends State<_TrayPanelApp> with WindowListener {
       );
       final minX = frame.left + 8;
       final maxX = frame.right - size.width - 8;
-      final minY = frame.top + 4;
+      final minY = frame.top + (showCaret ? 4 : 8);
       final maxY = frame.bottom - size.height - 8;
       final x = maxX >= minX
           ? position.dx.clamp(minX, maxX).toDouble()
@@ -261,6 +357,7 @@ class _TrayPanelAppState extends State<_TrayPanelApp> with WindowListener {
   @override
   void dispose() {
     _stateTimer?.cancel();
+    _activationRetry?.cancel();
     windowManager.removeListener(this);
     _client.dispose();
     super.dispose();
@@ -288,12 +385,26 @@ class _TrayPanelAppState extends State<_TrayPanelApp> with WindowListener {
       home: CallbackShortcuts(
         bindings: {const SingleActivator(LogicalKeyboardKey.escape): _close},
         child: Focus(
-          autofocus: true,
-          child: _PanelFrame(
-            mode: _mode,
-            client: _client,
-            macos: widget.macos,
-            onClose: _close,
+          // The panel's text fields own focus. A competing autofocus on the
+          // root was able to reclaim it after the native window activated,
+          // which made the caret blink once and disappear.
+          autofocus: false,
+          child: Listener(
+            behavior: HitTestBehavior.translucent,
+            // A click on the panel must also make it the active Win32 window;
+            // otherwise the tap reaches Flutter but the keyboard stays with
+            // the main window.
+            onPointerDown: Platform.isWindows
+                ? (_) => _activateWindowsPanel()
+                : null,
+            child: _PanelFrame(
+              mode: _mode,
+              client: _client,
+              macos: widget.macos,
+              showCaret: widget.showCaret,
+              mediaSession: _openSerial,
+              onClose: _close,
+            ),
           ),
         ),
       ),
@@ -306,12 +417,16 @@ class _PanelFrame extends StatelessWidget {
     required this.mode,
     required this.client,
     required this.macos,
+    required this.showCaret,
+    required this.mediaSession,
     required this.onClose,
   });
 
   final TrayPanelMode mode;
   final TrayPanelClient client;
   final bool macos;
+  final bool showCaret;
+  final int mediaSession;
   final VoidCallback onClose;
 
   @override
@@ -325,9 +440,9 @@ class _PanelFrame extends StatelessWidget {
         children: [
           Positioned.fill(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(
+              padding: EdgeInsets.fromLTRB(
                 trayPanelSideApron,
-                trayPanelCaretHeight,
+                showCaret ? trayPanelCaretHeight : 0,
                 trayPanelSideApron,
                 trayPanelBottomApron,
               ),
@@ -354,6 +469,7 @@ class _PanelFrame extends StatelessWidget {
                                   TrayPanelMode.quickCapture =>
                                     _QuickCapturePanel(client: client),
                                   TrayPanelMode.mediaImport => _MediaPanel(
+                                    key: ValueKey('media-import-$mediaSession'),
                                     client: client,
                                     state: state,
                                   ),
@@ -378,17 +494,18 @@ class _PanelFrame extends StatelessWidget {
               ),
             ),
           ),
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: _PopoverCaret(
-                color: cardColor,
-                borderColor: palette.border,
+          if (showCaret)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: _PopoverCaret(
+                  color: cardColor,
+                  borderColor: palette.border,
+                ),
               ),
             ),
-          ),
         ],
       ),
     );
@@ -696,7 +813,7 @@ class _LanguagePicker extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class _MediaPanel extends StatefulWidget {
-  const _MediaPanel({required this.client, required this.state});
+  const _MediaPanel({super.key, required this.client, required this.state});
 
   final TrayPanelClient client;
   final Map<String, Object?> state;
@@ -1009,6 +1126,7 @@ class _RecordingPanelState extends State<_RecordingPanel> {
     final paused = phase == 'paused';
     final processing = phase == 'processing' || phase == 'stopping';
     final error = recording['error']?.toString();
+    final hasError = error != null && error.trim().isNotEmpty;
     final elapsed = Duration(
       milliseconds: (recording['elapsedMs'] as num?)?.toInt() ?? 0,
     );
@@ -1018,63 +1136,113 @@ class _RecordingPanelState extends State<_RecordingPanel> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 220),
-                    width: 84,
-                    height: 84,
-                    decoration: BoxDecoration(
-                      color: active
-                          ? (paused ? palette.surfaceSunken : palette.brandSoft)
-                          : palette.surface,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: active && !paused
-                            ? palette.danger.withValues(alpha: 0.45)
-                            : palette.border,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                return SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: constraints.maxHeight,
+                    ),
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (!hasError) ...[
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 220),
+                              width: 84,
+                              height: 84,
+                              decoration: BoxDecoration(
+                                color: active
+                                    ? (paused
+                                          ? palette.surfaceSunken
+                                          : palette.brandSoft)
+                                    : palette.surface,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: active && !paused
+                                      ? palette.danger.withValues(alpha: 0.45)
+                                      : palette.border,
+                                ),
+                              ),
+                              child: Icon(
+                                active
+                                    ? (paused
+                                          ? Icons.pause_rounded
+                                          : Icons.mic_rounded)
+                                    : Icons.mic_none_rounded,
+                                size: 36,
+                                color: active && !paused
+                                    ? palette.danger
+                                    : palette.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              _formatDuration(elapsed),
+                              style: Theme.of(context).textTheme.displaySmall
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w300,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                    color: palette.textPrimary,
+                                  ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              recording['status']?.toString() ?? '未录音',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: active && !paused
+                                        ? palette.danger
+                                        : palette.textTertiary,
+                                  ),
+                            ),
+                          ] else ...[
+                            Icon(
+                              Icons.error_outline_rounded,
+                              size: 40,
+                              color: palette.danger,
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              '录音失败',
+                              style: Theme.of(context).textTheme.titleSmall
+                                  ?.copyWith(
+                                    color: palette.danger,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                            ),
+                          ],
+                          if (hasError) ...[
+                            const SizedBox(height: 10),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: palette.danger.withValues(alpha: 0.08),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                error,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: palette.danger,
+                                  fontSize: 12,
+                                  height: 1.35,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                    child: Icon(
-                      active
-                          ? (paused ? Icons.pause_rounded : Icons.mic_rounded)
-                          : Icons.mic_none_rounded,
-                      size: 36,
-                      color: active && !paused
-                          ? palette.danger
-                          : palette.textSecondary,
-                    ),
                   ),
-                  const SizedBox(height: 16),
-                  Text(
-                    _formatDuration(elapsed),
-                    style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                      fontWeight: FontWeight.w300,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                      color: palette.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    recording['status']?.toString() ?? '未录音',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: active && !paused
-                          ? palette.danger
-                          : palette.textTertiary,
-                    ),
-                  ),
-                  if (error != null) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      error,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: palette.danger, fontSize: 12),
-                    ),
-                  ],
-                ],
-              ),
+                );
+              },
             ),
           ),
           if (processing) ...[

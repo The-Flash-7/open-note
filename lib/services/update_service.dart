@@ -78,10 +78,19 @@ class UpdateService {
         options: Options(responseType: ResponseType.json),
       );
     } on DioException catch (error) {
-      throw UpdateException('无法连接更新服务', detail: _networkDetail(error));
+      throw UpdateException('暂时无法检查更新', detail: _networkDetail(error));
     }
     if (response.statusCode != 200) {
-      throw UpdateException('更新服务返回异常', detail: 'HTTP ${response.statusCode}');
+      if (response.statusCode == 403 || response.statusCode == 429) {
+        throw const UpdateException(
+          '暂时无法检查更新',
+          detail: 'GitHub 请求过于频繁或当前网络受限，请稍后再试',
+        );
+      }
+      throw UpdateException(
+        '暂时无法检查更新',
+        detail: 'GitHub 返回了 HTTP ${response.statusCode}',
+      );
     }
     final data = response.data;
     if (data is! List) {
@@ -271,7 +280,17 @@ class UpdateService {
   static String _networkDetail(DioException error) {
     final status = error.response?.statusCode;
     if (status != null) return 'HTTP $status';
-    return error.message ?? error.type.name;
+    return switch (error.type) {
+      DioExceptionType.connectionTimeout => '连接 GitHub 超时',
+      DioExceptionType.sendTimeout => '发送请求超时',
+      DioExceptionType.receiveTimeout => 'GitHub 响应超时',
+      DioExceptionType.transformTimeout => '解析 GitHub 响应超时',
+      DioExceptionType.connectionError => '当前网络无法访问 GitHub，可以稍后再试或检查代理设置',
+      DioExceptionType.badCertificate => 'HTTPS 证书校验失败',
+      DioExceptionType.cancel => '请求已取消',
+      DioExceptionType.badResponse => 'GitHub 返回了异常响应',
+      DioExceptionType.unknown => '当前网络无法访问 GitHub，可以稍后再试或检查代理设置',
+    };
   }
 
   static Future<Directory> _defaultDownloadsDirectory() async {

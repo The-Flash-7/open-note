@@ -17,6 +17,8 @@ import 'panel_protocol.dart';
 import 'recording_controller.dart';
 import 'tray_feature_controller.dart';
 
+enum _TrayActivity { idle, recording, realtime }
+
 /// Owns the menu-bar/status-area icon and its quick actions.
 class TrayService with TrayListener {
   TrayService({
@@ -35,16 +37,35 @@ class TrayService with TrayListener {
   bool _quitting = false;
   bool _recordingActive = false;
   bool _speechActive = false;
-  Timer? _speechTicker;
+  bool _dotVisible = true;
+  Timer? _indicatorTicker;
+  _TrayActivity _iconActivity = _TrayActivity.idle;
+  bool _iconDot = false;
 
   static const _coloredIconAsset = 'assets/images/tray/tray_icon.png';
   static const _recordingIconAsset = 'assets/images/tray/tray_recording.png';
+  static const _recordingActiveIconAsset =
+      'assets/images/tray/tray_recording_active.png';
+  static const _realtimeIconAsset = 'assets/images/tray/tray_realtime.png';
+  static const _realtimeActiveIconAsset =
+      'assets/images/tray/tray_realtime_active.png';
+  // Windows' LoadImage only understands .ico. Passing a PNG here leaves
+  // NOTIFYICONDATA with a null HICON, so the process runs but no icon shows.
+  static const _windowsIconAsset = 'assets/images/tray/tray_icon.ico';
+  static const _windowsRecordingIconAsset =
+      'assets/images/tray/tray_recording.ico';
+  static const _windowsRecordingActiveIconAsset =
+      'assets/images/tray/tray_recording_active.ico';
+  static const _windowsRealtimeIconAsset =
+      'assets/images/tray/tray_realtime.ico';
+  static const _windowsRealtimeActiveIconAsset =
+      'assets/images/tray/tray_realtime_active.ico';
 
   Future<void> init() async {
     if (!PlatformInfo.detect().isDesktop) return;
     try {
       trayManager.addListener(this);
-      await _applyIcon(recording: false);
+      await _applyIcon(_TrayActivity.idle, showDot: false);
       await trayManager.setToolTip('OpenNote');
       await _rebuildMenu();
       _initialized = true;
@@ -58,18 +79,35 @@ class TrayService with TrayListener {
     }
   }
 
-  Future<void> _applyIcon({required bool recording}) async {
+  Future<void> _applyIcon(
+    _TrayActivity activity, {
+    required bool showDot,
+  }) async {
+    final macAsset = switch (activity) {
+      _TrayActivity.idle => _coloredIconAsset,
+      _TrayActivity.recording =>
+        showDot ? _recordingActiveIconAsset : _recordingIconAsset,
+      _TrayActivity.realtime =>
+        showDot ? _realtimeActiveIconAsset : _realtimeIconAsset,
+    };
     if (Platform.isMacOS) {
-      await trayManager.setIcon(
-        recording ? _recordingIconAsset : _coloredIconAsset,
-        isTemplate: false,
-        iconSize: 19,
-      );
+      await trayManager.setIcon(macAsset, isTemplate: false, iconSize: 19);
       return;
     }
-    final path = await _materializeAsset(
-      recording ? _recordingIconAsset : _coloredIconAsset,
-    );
+    final asset = Platform.isWindows
+        ? switch (activity) {
+            _TrayActivity.idle => _windowsIconAsset,
+            _TrayActivity.recording =>
+              showDot
+                  ? _windowsRecordingActiveIconAsset
+                  : _windowsRecordingIconAsset,
+            _TrayActivity.realtime =>
+              showDot
+                  ? _windowsRealtimeActiveIconAsset
+                  : _windowsRealtimeIconAsset,
+          }
+        : macAsset;
+    final path = await _materializeAsset(asset);
     await trayManager.setIcon(path, iconSize: 18);
   }
 
@@ -91,7 +129,10 @@ class TrayService with TrayListener {
       MenuItem(key: 'show', label: '打开 OpenNote'),
       MenuItem.separator(),
       MenuItem(key: 'quick', label: '随手记'),
-      MenuItem(key: 'media', label: '音视频转笔记'),
+      // Windows and Linux open quick actions inside the main window, where the
+      // 音视频转笔记 button already lives; a duplicate tray entry only adds a
+      // second path to the same dialog. macOS keeps the popover entry.
+      if (Platform.isMacOS) MenuItem(key: 'media', label: '音视频转笔记'),
       MenuItem(key: 'recording', label: '录音转笔记'),
       if (Platform.isMacOS) MenuItem(key: 'realtime', label: '实时转录笔记（macOS）'),
       MenuItem.separator(),
@@ -179,12 +220,8 @@ class TrayService with TrayListener {
     if (!_initialized) return;
     final wasActive = _recordingActive;
     _recordingActive = controller.isActive;
-    if (wasActive != _recordingActive) {
-      _applyIcon(
-        recording: _recordingActive || _speechActive,
-      ).catchError((_) {});
-      unawaited(_rebuildMenu());
-    }
+    _syncIndicatorTicker();
+    if (wasActive != _recordingActive) unawaited(_rebuildMenu());
     _refreshIndicators();
   }
 
@@ -192,35 +229,57 @@ class TrayService with TrayListener {
     if (!_initialized) return;
     final wasActive = _speechActive;
     _speechActive = controller.isActive;
-    if (wasActive != _speechActive) {
-      _applyIcon(
-        recording: _recordingActive || _speechActive,
-      ).catchError((_) {});
-      _speechTicker?.cancel();
-      if (_speechActive) {
-        _speechTicker = Timer.periodic(const Duration(seconds: 1), (_) {
-          _refreshIndicators();
-        });
-      } else {
-        _speechTicker = null;
-      }
-    }
+    _syncIndicatorTicker();
+    if (wasActive != _speechActive) unawaited(_rebuildMenu());
     _refreshIndicators();
+  }
+
+  /// One pulse drives both capture modes, so the red dot behaves identically
+  /// whether the user is recording or live-transcribing. A paused recording
+  /// keeps the pause glyph steady instead of pulsing.
+  void _syncIndicatorTicker() {
+    final blinking =
+        (_recordingActive &&
+            features.recording.phase != RecordingPhase.paused) ||
+        _speechActive;
+    if (!blinking) {
+      _indicatorTicker?.cancel();
+      _indicatorTicker = null;
+      _dotVisible = true;
+      return;
+    }
+    _indicatorTicker ??= Timer.periodic(const Duration(milliseconds: 600), (_) {
+      _dotVisible = !_dotVisible;
+      _refreshIndicators();
+    });
   }
 
   void _refreshIndicators() {
     if (!_initialized) return;
     final recording = features.recording;
     final speech = features.speech;
+    final activity = recording.isActive
+        ? _TrayActivity.recording
+        : speech.isActive
+        ? _TrayActivity.realtime
+        : _TrayActivity.idle;
+    final paused =
+        recording.isActive && recording.phase == RecordingPhase.paused;
+    final showDot = activity != _TrayActivity.idle && !paused && _dotVisible;
+    if (activity != _iconActivity || showDot != _iconDot) {
+      _iconActivity = activity;
+      _iconDot = showDot;
+      unawaited(_applyIcon(activity, showDot: showDot).catchError((_) {}));
+    }
+
     String title = '';
     String tooltip = 'OpenNote';
     if (recording.isActive) {
-      final paused = recording.phase == RecordingPhase.paused;
-      title = '${paused ? '❚❚' : '●'} ${_formatDuration(recording.elapsed)}';
+      title = '${paused ? '❚❚ ' : ''}${_formatDuration(recording.elapsed)}';
       tooltip =
           '${paused ? '录音已暂停' : '录音中'} ${_formatDuration(recording.elapsed)} · OpenNote';
     } else if (speech.isActive) {
-      title = '◌ ${_formatDuration(speech.elapsed)}';
+      title = _formatDuration(speech.elapsed);
       tooltip = '实时转录中 ${_formatDuration(speech.elapsed)} · OpenNote';
     }
     unawaited(trayManager.setTitle(title).catchError((_) {}));
@@ -234,14 +293,27 @@ class TrayService with TrayListener {
     return hours > 0 ? '$hours:$minutes:$seconds' : '$minutes:$seconds';
   }
 
+  /// While a capture is running, a plain click jumps straight back to that
+  /// feature's popover. Right-click still opens the menu, so other actions are
+  /// never more than one right-click away.
+  Future<void> _openActiveCaptureOrMenu() async {
+    final active = features.activeCaptureMode;
+    if (active != null) {
+      await _open(active);
+      return;
+    }
+    try {
+      await trayManager.popUpContextMenu();
+    } catch (_) {}
+  }
+
   @override
   void onTrayIconMouseDown() {
-    // The menu is about to open; warm the panel engine while the user reads it.
     unawaited(features.prepare());
-    // Windows shows the menu on mouse-down. macOS waits for mouse-up: opening
+    // Windows opens its menu on mouse-down. macOS waits for mouse-up: opening
     // it on mouse-down lets the following mouse-up dismiss it immediately.
     if (Platform.isWindows) {
-      trayManager.popUpContextMenu().catchError((_) {});
+      unawaited(_openActiveCaptureOrMenu());
     }
   }
 
@@ -249,7 +321,7 @@ class TrayService with TrayListener {
   void onTrayIconMouseUp() {
     unawaited(features.prepare());
     if (Platform.isMacOS) {
-      trayManager.popUpContextMenu().catchError((_) {});
+      unawaited(_openActiveCaptureOrMenu());
     }
   }
 
@@ -263,12 +335,20 @@ class TrayService with TrayListener {
   @override
   void onTrayMenuItemClick(MenuItem menuItem) {
     final key = menuItem.key;
-    // Let the native menu close before opening another window.
-    Timer.run(() => _handle(key));
+    // Let the native menu finish closing before opening another window. A
+    // Timer.run() only waits one event-loop turn; the menu can still own the
+    // foreground when the panel calls SetForegroundWindow, which leaves the
+    // panel visible but unable to receive keyboard input.
+    unawaited(
+      Future<void>.delayed(
+        const Duration(milliseconds: 120),
+        () => _handle(key),
+      ),
+    );
   }
 
   Future<void> dispose() async {
-    _speechTicker?.cancel();
+    _indicatorTicker?.cancel();
     if (!_initialized) return;
     trayManager.removeListener(this);
     try {

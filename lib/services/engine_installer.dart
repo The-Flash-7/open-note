@@ -17,7 +17,13 @@ class EngineInstaller {
 
   static Future<void> ensure(Directory supportDirectory) async {
     final destination = Directory(p.join(supportDirectory.path, 'engine'));
-    final binary = File(p.join(destination.path, 'opennote-engine'));
+    final binaryName = Platform.isWindows
+        ? 'opennote-engine.exe'
+        : 'opennote-engine';
+    final binary = File(p.join(destination.path, binaryName));
+    // Windows previously checked the extension-less name, so an installed
+    // .exe was invisible here and the 60 MB archive was re-extracted on every
+    // launch (or the binary asset was never installed at all).
     if (binary.existsSync()) return;
 
     await destination.create(recursive: true);
@@ -33,7 +39,7 @@ class EngineInstaller {
         await file.parent.create(recursive: true);
         await file.writeAsBytes(entry.content as List<int>);
       }
-      AppLogger.instance.info('engine', 'Extracted bundled engine source');
+      AppLogger.instance.info('engine', 'Extracted bundled engine archive');
     } catch (error) {
       AppLogger.instance.warn(
         'engine',
@@ -42,8 +48,19 @@ class EngineInstaller {
       );
     }
 
+    if (binary.existsSync()) {
+      if (!Platform.isWindows) {
+        await Process.run('chmod', ['+x', binary.path]);
+      }
+      AppLogger.instance.info('engine', 'Installed bundled engine binary');
+      return;
+    }
+
+    // The archive can also be the source-only fallback (for example when the
+    // Windows build script has not run yet). In that case still try the
+    // platform-specific binary asset before falling back to Python.
     try {
-      final binaryData = await rootBundle.load('assets/engine/opennote-engine');
+      final binaryData = await rootBundle.load('assets/engine/$binaryName');
       await binary.writeAsBytes(binaryData.buffer.asUint8List(), flush: true);
       if (!Platform.isWindows) {
         await Process.run('chmod', ['+x', binary.path]);

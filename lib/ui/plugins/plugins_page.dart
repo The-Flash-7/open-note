@@ -26,7 +26,8 @@ class PluginsPage extends StatefulWidget {
   State<PluginsPage> createState() => _PluginsPageState();
 }
 
-class _PluginsPageState extends State<PluginsPage> implements SectionRefreshable {
+class _PluginsPageState extends State<PluginsPage>
+    implements SectionRefreshable {
   List<InstalledPlugin> _plugins = [];
 
   @override

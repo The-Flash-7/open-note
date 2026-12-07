@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-3.2.14-12a86e">
+  <img alt="version" src="https://img.shields.io/badge/version-3.2.29-12a86e">
   <img alt="flutter" src="https://img.shields.io/badge/Flutter-3.41%2B-54c5f8?logo=flutter&logoColor=white">
   <img alt="python" src="https://img.shields.io/badge/Python-3.10%2B-3776ab?logo=python&logoColor=white">
   <img alt="cli and mcp" src="https://img.shields.io/badge/CLI%20%2F%20MCP-0.4.0-0b9d68">
@@ -34,16 +34,17 @@ OpenNote 不是「聊天框旁边放一个笔记列表」。
 检索、引用、整理和执行。问答模式只读、逐段引用；Agent 模式可以动手改笔记、建任务、调工具。
 需要模型时，才调用你选择的服务商。
 
-| 能力 | 你得到什么 |
-|---|---|
-| **笔记工作区** | Markdown / 纯文本 / 代码三种格式，分类、标签、收藏、回收站、全文搜索、图片附件、PDF 导出 |
-| **问答模式** | 只读访问本地笔记，先检索再回答，逐段标注来源；没有可靠依据时明确说明缺口 |
-| **Agent 模式** | 原生工具调用、需求契约、上下文压缩、多 Agent 委派；高风险操作先确认 |
-| **本地知识库** | FTS5 中文二元组 + 本地向量 + RRF 融合，引擎不可用时自动降级为全文检索 |
-| **技能与扩展** | 兼容 Agent Skills 的 `SKILL.md` 包、ZIP 导入、标签筛选、插件与 MCP |
-| **自动化** | 从笔记和对话识别时间承诺，生成待办、提醒与日历事件；支持定时 / 事件 / 关键词触发 |
-| **音视频转笔记** | 链接或本地文件 → 本地 whisper.cpp 转录 → AI 结构化整理，全过程可视化 |
-| **桌面优先** | macOS / Windows / Linux 原生编译；iOS / Android 源码保留，暂不发布安装包 |
+| 能力           | 你得到什么                                                   |
+|--------------|---------------------------------------------------------|
+| **笔记工作区**    | Markdown / 纯文本 / 代码三种格式，分类、标签、收藏、回收站、全文搜索、图片附件、PDF 导出   |
+| **问答模式**     | 只读访问本地笔记，先检索再回答，逐段标注来源；没有可靠依据时明确说明缺口                    |
+| **Agent 模式** | 原生工具调用、需求契约、上下文压缩、多 Agent 委派；高风险操作先确认                   |
+| **本地知识库**    | FTS5 中文二元组 + 本地向量 + RRF 融合，引擎不可用时自动降级为全文检索              |
+| **技能与扩展**    | 兼容 Agent Skills 的 `SKILL.md` 包、ZIP 导入、标签筛选、插件与 MCP      |
+| **自动化**      | 从笔记和对话识别时间承诺，生成待办、提醒与日历事件；支持定时 / 事件 / 关键词触发             |
+| **音视频转笔记**   | 链接或本地文件 → 本地 whisper.cpp 转录 → AI 结构化整理，全过程可视化           |
+| **实时语音转录** | macOS端借助系统听写功能实时转录语音 → 并完成AI 结构化整理，最终生成笔记               |
+| **桌面优先**     | macOS / Windows / Linux 原生编译；iOS / Android 源码保留，暂不发布安装包 |
 
 ## 界面
 
@@ -53,7 +54,7 @@ OpenNote 不是「聊天框旁边放一个笔记列表」。
 ### 笔记工作区
 
 <p align="center">
-  <img src="docs/images/workspace.png" alt="OpenNote 笔记工作区：分类、搜索、Markdown 预览" width="100%">
+  <img src="docs/images/workspace-agent.png" alt="OpenNote 笔记工作区：分类、搜索、Markdown 预览" width="100%">
 </p>
 
 - **三种格式**：Markdown 实时预览、纯文本、带语法高亮的代码编辑器；表格、代码块、引用和
@@ -146,7 +147,7 @@ OpenNote 会从笔记和对话里识别时间承诺，把「下周跟进一下�
 - **本地转录**：使用 whisper.cpp，音频不离开本机；支持自动检测或手动指定识别语言。
 - **工具自动管理**：自动检测 `ffmpeg`、`yt-dlp`、`whisper.cpp` 与模型，支持一键安装、更新
   和卸载；截图里能看到实际版本与 Metal / VideoToolbox 加速状态。
-- **整理强度可选**：高保真结构优化 / 平衡 / 逐字稿；逐字稿模式可以完全离线。
+- **整理强度可选**：智能优化 / 平衡 / 逐字稿；平衡只分段不改字，逐字稿模式可以完全离线。
 - **结果可继续加工**：生成的是普通笔记，摘要、正文和附件都在本地，可以继续让 Cici 总结、
   出题或拆成待办。
 
@@ -157,19 +158,17 @@ OpenNote 会从笔记和对话里识别时间承诺，把「下周跟进一下�
 </p>
 
 <p align="center">
-  <sub>深色模式 · <code>⌘K</code> 搜索笔记、直接提问或跳转功能</sub>
+  <sub><code>⌘K</code> 搜索笔记、直接提问或跳转功能</sub>
 </p>
 
 <p align="center">
-  <img src="docs/images/settings.png" alt="OpenNote 外观与语言设置" width="100%">
+  <img src="docs/images/settings-dark.png" alt="OpenNote 外观与语言设置" width="100%">
 </p>
 
 <p align="center">
   <sub>跟随系统 / 浅色 / 深色，中文 / English，字号缩放与动效偏好</sub>
 </p>
 
-- **原生桌面窗口**：macOS 使用原生红黄绿交通灯；Windows / Linux 使用应用自绘标题栏，支持
-  拖动、最小化、最大化、还原和关闭。
 - **菜单栏（macOS）**：常驻菜单栏图标 + 浮层，随手记、录音、实时转录不用切回主窗口。
 - **专注模式**：沉浸式 Agent 隐藏侧栏和笔记列表，把整块窗口留给对话。
 - **可访问性**：减少动效、字号缩放、显示思考过程；浅色与深色主题都按同一套设计令牌实现。
@@ -221,33 +220,12 @@ flutter build windows --release
 flutter build linux --release
 ```
 
-安装包脚本：
-
-```bash
-# macOS DMG
-./scripts/package_macos_dmg.sh
-
-# Windows Inno Setup（在 Windows PowerShell 中）
-pwsh ./scripts/package_windows_installer.ps1
-
-# Linux Debian
-./scripts/build_engine.sh
-flutter build linux --release
-VERSION="$(awk -F'[+ ]' '/^version:/{print $2; exit}' pubspec.yaml)"
-dart pub global activate flutter_build_debian 0.0.1
-export PATH="$PATH:$HOME/.pub-cache/bin"
-flutter_build_debian build --build-version "$VERSION"
-bash debian/rename_deb.sh
-```
-
-自动发布覆盖 macOS DMG、Windows Inno Setup 和 Linux Debian 包；`build_assets/` 已纳入仓库，
-CI 与本地打包使用同一套 DMG 背景和安装协议页。
-iOS / Android 端暂不发布，源码也不纳入当前公开仓库。
-
 ### 本地引擎（可选）
 
 RAG 的向量、文档解析与重排由 `engine/` 提供。没有引擎时，App 会自动降级为 FTS5 全文检索，
-笔记与 Agent 仍可用。
+笔记与 Agent 仍可用。本地向量检索需要在「设置 › 检索与知识库 › 本地嵌入模型」选择并下载
+ONNX 模型（FP16 约 609 MB / INT8 约 314 MB / Q4 约 207 MB）；下载完成后会自动重启引擎并生成
+向量，切换精度会自动重建全部向量，未安装时使用全文检索。
 
 ```bash
 cd engine
@@ -257,11 +235,13 @@ python main.py --port 8765 --token dev-token \
   --model-dir "$HOME/Library/Application Support/net.zsdn.opennote/models/embedding-gemma/fp16"
 ```
 
-开发模式会自动发现 `./engine/main.py`；打包版优先从数据目录的 `engine/opennote-engine`
-启动，二进制缺失时回退到 `assets/engine.zip` 源码包 + 系统 Python。
+开发模式会自动发现 `./engine/main.py`；打包版会先把 `assets/engine/opennote-engine`
+（Windows 为 `.exe`）安装到数据目录再启动，二进制缺失时回退到 `assets/engine.zip`
+源码包。源码兜底只用于开发：用 `OPENNOTE_PYTHON` 指向已安装 `engine/requirements.txt`
+的解释器，未设置时使用 PATH 中的 `python` / `python3`；普通安装包不应依赖系统 Python。
 
-构建单文件引擎使用 `scripts/build_engine.sh`。脚本会生成
-`assets/engine/opennote-engine`，并同步刷新 `assets/engine.zip`。
+构建单文件引擎使用 `scripts/build_engine.sh`（Windows 可直接运行 `scripts\build_engine.bat`）。脚本会生成
+`assets/engine/opennote-engine`（Windows 为 `opennote-engine.exe`），并同步刷新 `assets/engine.zip`。
 
 ### 开发检查
 
@@ -360,13 +340,13 @@ flowchart LR
 
 | 组件 | 当前版本 |
 |---|---|
-| Flutter 应用 | `3.2.14+46` |
+| Flutter 应用 | `3.2.29+61` |
 | open-note-core | `0.4.0` |
 | open-note-cli | `0.4.0` |
 | open-note-mcp | `0.4.0` |
 | SQLite schema | `v3` |
 
-3.2.14 的图片粘贴修复、3.2.13 的界面调整与 3.2.12 的相对时间修复见
+3.2.29 的菜单栏红点尺寸、3.2.28 的快捷入口与菜单栏状态、3.2.27 的音视频提示词与统一摘要、3.2.26 的默认窗口尺寸、3.2.25 的音视频整理强度与日志、3.2.24 的音视频开关与专家菜单、3.2.23 的对话标题细节、3.2.22 的对话标题布局、3.2.21 的模型列表与切换、3.2.20 的欢迎页布局、模版上下文与模型状态区分、3.2.19 的 AI 服务商模板与删除规则、3.2.18 的多版本嵌入模型与自动重建、3.2.17 的本地嵌入模型下载、3.2.16 的设置布局与网络提示修复、3.2.15 的桌面体验修复、3.2.14 的图片粘贴修复、3.2.13 的界面调整与 3.2.12 的相对时间修复见
 [CHANGELOG.md](CHANGELOG.md)。Python 包从
 0.3.2 升级到 0.4.0 的修复、兼容性变化和验证记录见 [packages/CHANGELOG.md](packages/CHANGELOG.md)。
 

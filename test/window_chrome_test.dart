@@ -45,7 +45,9 @@ void main() {
         : AppTheme.dark();
     return MaterialApp(
       theme: theme,
-      home: Scaffold(body: Center(child: SizedBox(height: 200, child: child))),
+      home: Scaffold(
+        body: Center(child: SizedBox(height: 200, child: child)),
+      ),
     );
   }
 
@@ -87,7 +89,10 @@ void main() {
     await hover(tester, tester.getCenter(find.byType(SplitHandle)));
 
     expect(handle().constraints!.minWidth, 2);
-    expect((handle().decoration! as BoxDecoration).color, AppPalette.light.brand);
+    expect(
+      (handle().decoration! as BoxDecoration).color,
+      AppPalette.light.brand,
+    );
   });
 
   testWidgets('split handle reports drag direction, inverted on the right', (
@@ -124,7 +129,10 @@ void main() {
     calls.clear();
     await tester.tap(find.byType(WindowCaptionButton).at(0));
     await tester.pumpAndSettle();
-    expect(calls.map((call) => call.method), containsAll(['isMinimized', 'minimize']));
+    expect(
+      calls.map((call) => call.method),
+      containsAll(['isMinimized', 'minimize']),
+    );
 
     calls.clear();
     await tester.tap(find.byType(WindowCaptionButton).at(1));

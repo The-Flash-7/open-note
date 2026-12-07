@@ -20,6 +20,19 @@ import '../notes/notes_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_tokens.dart';
 
+/// Free-form palette input forwarded to Cici.
+///
+/// A leading `/` is a composer-style command prefix; it is not part of the
+/// message the user wants the agent to read. Typing `/你好呀` and choosing
+/// "让 Cici 处理" must send `你好呀`, not `/你好呀`.
+String agentPromptFromPaletteInput(String input) {
+  var text = input.trim();
+  while (text.startsWith('/') || text.startsWith('／')) {
+    text = text.substring(1).trimLeft();
+  }
+  return text;
+}
+
 Future<void> showCommandPalette(
   BuildContext context, {
   required NotesController notes,
@@ -170,7 +183,7 @@ class _CommandPaletteState extends State<_CommandPalette> {
     // Free-form input is an instruction for Cici, not a search miss. Keep it as
     // the last row so exact command matches stay first, but any unmatched
     // sentence can still be executed with Enter.
-    final freeText = _controller.text.trim();
+    final freeText = agentPromptFromPaletteInput(_controller.text);
     if (!_commandOnly && freeText.isNotEmpty) {
       commands.add(
         _Command(
@@ -187,10 +200,12 @@ class _CommandPaletteState extends State<_CommandPalette> {
   }
 
   void _dispatchToAgent(AppState state, String text) {
+    final prompt = agentPromptFromPaletteInput(text);
+    if (prompt.isEmpty) return;
     state.setSection(AppSection.notes);
     state.setImmersive(true);
     widget.chat.setMode(AgentMode.agent);
-    widget.chat.queuePrompt(text);
+    widget.chat.queuePrompt(prompt);
   }
 
   void _onChanged(String value) {

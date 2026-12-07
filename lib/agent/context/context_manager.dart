@@ -124,7 +124,8 @@ class ContextManager {
     // Only messages the summaries do not cover are sent verbatim.
     final live = all.where((m) => m.seq > covered).toList();
     final fits =
-        summaryTokens + _tokens(live) <= (available * fillFactor) - systemTokens;
+        summaryTokens + _tokens(live) <=
+        (available * fillFactor) - systemTokens;
 
     var tail = live;
     var dropped = const <ChatMessage>[];

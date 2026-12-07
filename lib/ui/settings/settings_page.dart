@@ -21,10 +21,13 @@ import '../../core/app_info.dart';
 import '../../core/export_location.dart';
 import '../../core/platform_info.dart';
 import '../../domain/ai_provider.dart';
+import '../../domain/media_format_mode.dart';
 import '../../domain/app_release.dart';
 import '../../domain/app_settings.dart';
 import '../../domain/note.dart';
 import '../../domain/transcription_language.dart';
+import '../../services/local_embedding_model.dart';
+import '../../agent/rag/indexer.dart';
 import '../../services/system_bridge.dart';
 import '../common/formats.dart';
 import '../components/app_dialog.dart';
@@ -65,6 +68,8 @@ class _SettingsPageState extends State<SettingsPage> {
 
   bool _devSectionApplied = false;
   bool _permissionsLoaded = false;
+  final Set<String> _expandedProviderIds = {};
+  LocalEmbeddingModel? _embeddingModel;
 
   @override
   void didChangeDependencies() {
@@ -86,6 +91,7 @@ class _SettingsPageState extends State<SettingsPage> {
         };
       }
     }
+    _embeddingModel = AppScope.servicesOf(context).embeddingModel;
     _instructions ??= TextEditingController(
       text:
           AppScope.servicesOf(context).settings.settings.customInstructions ??
@@ -108,9 +114,22 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   void dispose() {
+    // Leaving settings with a pending model choice would otherwise keep the
+    // non-active version highlighted the next time the page opens.
+    _embeddingModel?.resetSelectionIfNotInstalled();
     _instructions?.dispose();
     _engineTimer?.cancel();
     super.dispose();
+  }
+
+  void _selectSection(_SettingsSection section) {
+    if (section == _section) return;
+    if (_section == _SettingsSection.retrieval) {
+      AppScope.servicesOf(
+        context,
+      ).embeddingModel.resetSelectionIfNotInstalled();
+    }
+    setState(() => _section = section);
   }
 
   @override
@@ -128,13 +147,19 @@ class _SettingsPageState extends State<SettingsPage> {
               _buildNav(context),
               Expanded(
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(32, 28, 40, 60),
+                  // Symmetric horizontal padding: the old 32/40 pair made the
+                  // right gap visibly wider than the left one once the Cici
+                  // dock narrowed the settings pane.
+                  padding: const EdgeInsets.fromLTRB(32, 28, 32, 60),
                   children: [
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 880),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [_buildSection(context, settings)],
+                    Align(
+                      alignment: Alignment.topCenter,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 880),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [_buildSection(context, settings)],
+                        ),
                       ),
                     ),
                   ],
@@ -174,14 +199,14 @@ class _SettingsPageState extends State<SettingsPage> {
                   section: section,
                   selected: _section == section,
                   showDot: updates.hasPendingUpdate,
-                  onTap: () => setState(() => _section = section),
+                  onTap: () => _selectSection(section),
                 ),
               )
             else
               _SettingsNavItem(
                 section: section,
                 selected: _section == section,
-                onTap: () => setState(() => _section = section),
+                onTap: () => _selectSection(section),
               ),
         ],
       ),
@@ -272,7 +297,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   size: 18,
                 ),
                 const SizedBox(width: 8),
-                const Expanded(child: Text('还没有可用的 AI 服务。请展开下方任意提供商完成配置。')),
+                const Expanded(child: Text('还没有配置 AI 服务。选择一个常见模板，或添加自定义服务商。')),
               ],
             ),
           ),
@@ -282,6 +307,14 @@ class _SettingsPageState extends State<SettingsPage> {
             key: ValueKey(provider.id),
             provider: provider,
             active: provider.id == settings.activeProviderId,
+            expanded: _expandedProviderIds.contains(provider.id),
+            onExpansionChanged: (expanded) => setState(() {
+              if (expanded) {
+                _expandedProviderIds.add(provider.id);
+              } else {
+                _expandedProviderIds.remove(provider.id);
+              }
+            }),
             onSetActive: () async {
               await services.settings.setActiveProvider(provider.id);
             },
@@ -294,11 +327,35 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           const SizedBox(height: 10),
         ],
-        const SizedBox(height: 4),
+        const SizedBox(height: 12),
+        _SettingsCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final preset in [
+                    AiProviderPresets.deepSeek(),
+                    AiProviderPresets.openAi(),
+                    AiProviderPresets.anthropic(),
+                    AiProviderPresets.ollama(),
+                  ])
+                    OutlinedButton(
+                      onPressed: () => _addPreset(preset),
+                      child: Text(preset.name),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
         OutlinedButton.icon(
           onPressed: _addProvider,
           icon: const Icon(Icons.add_rounded, size: 17),
-          label: const Text('添加自定义提供商'),
+          label: const Text('添加自定义服务商'),
         ),
         const SizedBox(height: 20),
         _SettingsCard(
@@ -550,29 +607,86 @@ class _SettingsPageState extends State<SettingsPage> {
                     store.patch((s) => s.copyWith(ragTopK: value.round())),
               ),
               const SizedBox(height: 10),
-              Row(
-                children: [
-                  Icon(
-                    services.python.isRunning
-                        ? Icons.check_circle_rounded
-                        : Icons.warning_amber_rounded,
-                    size: 14,
-                    color: services.python.isRunning
-                        ? context.palette.success
-                        : context.palette.warning,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      services.python.isRunning
-                          ? '本地引擎运行中 · 向量检索可用'
-                          : '本地引擎未运行：将自动降级为全文检索。可运行 scripts/build_engine.sh 或安装 engine/requirements.txt。',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: context.palette.textTertiary,
+              ListenableBuilder(
+                listenable: Listenable.merge([
+                  services.python,
+                  services.embeddingModel,
+                ]),
+                builder: (context, _) {
+                  final python = services.python;
+                  final running = python.isRunning;
+                  final starting = python.isStarting;
+                  final disabled = !settings.ragEnabled;
+                  final modelReady = services.embeddingModel.hasAnyInstalled;
+                  final (icon, color, message) = starting
+                      ? (
+                          Icons.autorenew_rounded,
+                          context.palette.textSecondary,
+                          '正在启动本地引擎…首次启动可能需要十几秒。',
+                        )
+                      : running
+                      ? (
+                          modelReady
+                              ? Icons.check_circle_rounded
+                              : Icons.info_outline_rounded,
+                          modelReady
+                              ? context.palette.success
+                              : context.palette.warning,
+                          modelReady
+                              ? '本地引擎运行中 · 向量检索可用'
+                              : '本地引擎运行中 · 嵌入模型未安装，当前使用全文检索。',
+                        )
+                      : disabled
+                      ? (
+                          Icons.pause_circle_outline_rounded,
+                          context.palette.textTertiary,
+                          '语义检索已关闭，不会启动本地引擎。',
+                        )
+                      : (
+                          Icons.warning_amber_rounded,
+                          context.palette.warning,
+                          '本地引擎未运行：将自动降级为全文检索。',
+                        );
+                  return Row(
+                    children: [
+                      starting
+                          ? SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 1.6,
+                                color: color,
+                              ),
+                            )
+                          : Icon(icon, size: 14, color: color),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          message,
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(color: context.palette.textTertiary),
+                        ),
                       ),
-                    ),
-                  ),
-                ],
+                      if (!running && !starting && !disabled)
+                        TextButton(
+                          onPressed: () async {
+                            await python.ensureStarted(
+                              supportDirectory: services.database.rootDirectory,
+                              settings: settings,
+                            );
+                            if (python.isRunning &&
+                                services.embeddingModel.installed) {
+                              await services.indexer.embedMissing();
+                            }
+                            // The gateway notifies the builder itself; this
+                            // setState only refreshes the index stats below.
+                            if (mounted) setState(() {});
+                          },
+                          child: const Text('启动引擎'),
+                        ),
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 8),
               FutureBuilder<Map<String, int>>(
@@ -581,14 +695,19 @@ class _SettingsPageState extends State<SettingsPage> {
                   final stats = snapshot.data ?? const {};
                   return Row(
                     children: [
-                      Text(
-                        '已索引 ${stats['notes'] ?? 0} 篇 · ${stats['total'] ?? 0} 个片段 · '
-                        '${stats['embedded'] ?? 0} 个向量',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: context.palette.textTertiary,
+                      // The stats line is long and the settings card gets
+                      // narrow when the Cici dock is open. Let it wrap instead
+                      // of overflowing the card next to the button.
+                      Expanded(
+                        child: Text(
+                          '已索引 ${stats['notes'] ?? 0} 篇 · '
+                          '${stats['total'] ?? 0} 个片段 · '
+                          '${stats['embedded'] ?? 0} 个向量',
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(color: context.palette.textTertiary),
                         ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 8),
                       OutlinedButton(
                         onPressed: () async {
                           AppToast.show(context, '正在重建索引…');
@@ -612,8 +731,103 @@ class _SettingsPageState extends State<SettingsPage> {
             ],
           ),
         ),
+        const SizedBox(height: 12),
+        _LocalEmbeddingModelCard(
+          model: services.embeddingModel,
+          rebuildProgress: services.indexer.embeddingProgress,
+          onDownload: () => _downloadEmbeddingModel(services),
+          onCancel: services.embeddingModel.cancel,
+          onDelete: () => _deleteEmbeddingModel(services),
+        ),
       ],
     );
+  }
+
+  Future<void> _downloadEmbeddingModel(AppServices services) async {
+    final model = services.embeddingModel;
+    final previous = model.installedVariant;
+    final selected = model.selectedVariant;
+    final switching = previous != null && previous.id != selected.id;
+    final downloaded = await model.download();
+    if (!downloaded) {
+      final message = model.error;
+      if (mounted && message != null) {
+        AppToast.show(context, message, type: AppToastType.warning);
+      }
+      return;
+    }
+    if (mounted) {
+      AppToast.show(
+        context,
+        switching ? '新模型已下载，正在切换并重建向量…' : '模型已下载，正在重启本地引擎…',
+      );
+    }
+    // Stop before deleting the old variant: Windows keeps the loaded ONNX file
+    // locked, and the selected variant must be the only one left on disk before
+    // the engine starts so it loads the right precision.
+    await services.python.stop();
+    if (switching) {
+      await model.removeOtherVariants(keep: selected);
+    }
+    if (!services.settings.settings.ragEnabled) {
+      if (mounted) {
+        AppToast.show(
+          context,
+          '模型已安装；启用语义检索后会使用本地向量。',
+          type: AppToastType.success,
+        );
+        setState(() {});
+      }
+      return;
+    }
+    final started = await services.python.ensureStarted(
+      supportDirectory: services.database.rootDirectory,
+      settings: services.settings.settings,
+    );
+    if (switching) {
+      // Rebuild even if the engine failed to start: clearing the old-precision
+      // vectors now means the next successful start will re-embed them instead
+      // of comparing vectors from two different models.
+      unawaited(services.indexer.rebuildAllEmbeddings());
+    } else if (started) {
+      unawaited(services.indexer.embedMissing());
+    }
+    if (!mounted) return;
+    if (!started) {
+      AppToast.show(
+        context,
+        '模型已安装，但本地引擎启动失败，请稍后重试。',
+        type: AppToastType.warning,
+      );
+      return;
+    }
+    AppToast.show(
+      context,
+      switching ? '已切换模型，正在后台重建全部向量索引…' : '本地嵌入模型已就绪。',
+      type: AppToastType.success,
+    );
+    setState(() {});
+  }
+
+  Future<void> _deleteEmbeddingModel(AppServices services) async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: '删除本地嵌入模型？',
+      message: '删除后本地向量检索会降级为全文检索；已经生成的向量不会被自动清理。',
+      confirmLabel: '删除',
+    );
+    if (!confirmed || !mounted) return;
+    await services.python.stop();
+    await services.embeddingModel.delete();
+    if (services.settings.settings.ragEnabled) {
+      await services.python.ensureStarted(
+        supportDirectory: services.database.rootDirectory,
+        settings: services.settings.settings,
+      );
+    }
+    if (!mounted) return;
+    setState(() {});
+    AppToast.show(context, '已删除本地嵌入模型，检索将使用全文索引。', type: AppToastType.success);
   }
 
   Widget _agentSection(BuildContext context, AppSettings settings) {
@@ -975,9 +1189,9 @@ class _SettingsPageState extends State<SettingsPage> {
               _ChoiceRow(
                 value: settings.mediaFormatMode,
                 options: const {
-                  'faithful': '高保真',
-                  'balanced': '平衡',
-                  'verbatim': '逐字稿',
+                  MediaFormatModes.smart: '智能优化',
+                  MediaFormatModes.balanced: '平衡',
+                  MediaFormatModes.verbatim: '逐字稿',
                 },
                 onChanged: (value) =>
                     store.patch((s) => s.copyWith(mediaFormatMode: value)),
@@ -1395,6 +1609,29 @@ class _SettingsPageState extends State<SettingsPage> {
     ),
   );
 
+  Future<void> _addPreset(AiProviderConfig preset) async {
+    final store = AppScope.servicesOf(context).settings;
+    if (store.settings.providers.any((provider) => provider.id == preset.id)) {
+      AppToast.show(
+        context,
+        '${preset.name} 已在列表中，展开即可修改。',
+        type: AppToastType.warning,
+      );
+      return;
+    }
+    await store.upsertProvider(preset);
+    if (store.settings.activeProviderId == null) {
+      await store.setActiveProvider(preset.id);
+    }
+    if (!mounted) return;
+    setState(() => _expandedProviderIds.add(preset.id));
+    AppToast.show(
+      context,
+      '已添加 ${preset.name}，展开填写 API Key。',
+      type: AppToastType.success,
+    );
+  }
+
   Future<void> _addProvider() async {
     final draft = await showDialog<_ProviderDraft>(
       context: context,
@@ -1413,6 +1650,7 @@ class _SettingsPageState extends State<SettingsPage> {
     await store.upsertProvider(config);
     await store.setActiveProvider(config.id);
     if (mounted) {
+      setState(() => _expandedProviderIds.add(config.id));
       AppToast.show(context, '已添加 ${draft.name}', type: AppToastType.success);
     }
   }
@@ -1492,6 +1730,296 @@ class _SettingsNavItem extends StatelessWidget {
               ],
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LocalEmbeddingModelCard extends StatelessWidget {
+  const _LocalEmbeddingModelCard({
+    required this.model,
+    required this.rebuildProgress,
+    required this.onDownload,
+    required this.onCancel,
+    required this.onDelete,
+  });
+
+  final LocalEmbeddingModel model;
+  final ValueListenable<EmbeddingJobProgress> rebuildProgress;
+  final Future<void> Function() onDownload;
+  final VoidCallback onCancel;
+  final Future<void> Function() onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return _SettingsCard(
+      child: ListenableBuilder(
+        listenable: Listenable.merge([model, rebuildProgress]),
+        builder: (context, _) {
+          final selected = model.selectedVariant;
+          final state = model.state;
+          final installed = model.installed;
+          final other = model.installedVariant;
+          final downloading = state == LocalEmbeddingModelState.downloading;
+          final job = rebuildProgress.value;
+          final rebuilding = job.running;
+          final (icon, color) = rebuilding
+              ? (Icons.autorenew_rounded, palette.brandStrong)
+              : downloading
+              ? (Icons.cloud_download_rounded, palette.brandStrong)
+              : installed
+              ? (Icons.check_circle_rounded, palette.success)
+              : state == LocalEmbeddingModelState.error
+              ? (Icons.error_outline_rounded, palette.danger)
+              : (Icons.cloud_download_outlined, palette.textSecondary);
+          final subtitle = downloading
+              ? '正在下载 ${selected.label}…'
+              : installed
+              ? '${selected.label} 已就绪，约 '
+                    '${_megabytes(selected.bytes)} MB。'
+              : state == LocalEmbeddingModelState.error
+              ? (model.error ?? '下载失败，请重试。')
+              : other != null
+              ? '当前生效：${other.label}（约 ${_megabytes(other.bytes)} MB）。'
+                    '已选择 ${selected.label}（约 ${_megabytes(selected.bytes)} MB），'
+                    '下载并切换后会重建向量索引。'
+              : '未安装。当前使用全文检索；选择版本后下载即可启用本地向量。';
+          final action = rebuilding
+              ? const SizedBox.shrink()
+              : switch (state) {
+                  LocalEmbeddingModelState.downloading => TextButton(
+                    onPressed: onCancel,
+                    child: const Text('取消'),
+                  ),
+                  LocalEmbeddingModelState.ready => TextButton(
+                    onPressed: () => unawaited(onDelete()),
+                    child: const Text('删除'),
+                  ),
+                  LocalEmbeddingModelState.error => FilledButton.tonal(
+                    onPressed: () => unawaited(onDownload()),
+                    child: const Text('重试'),
+                  ),
+                  LocalEmbeddingModelState.absent => FilledButton.tonalIcon(
+                    onPressed: () => unawaited(onDownload()),
+                    icon: const Icon(Icons.download_rounded, size: 16),
+                    label: Text(
+                      other != null && other.id != selected.id
+                          ? '下载并切换'
+                          : '下载模型',
+                    ),
+                  ),
+                };
+          final info = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(icon, size: 18, color: color),
+                  const SizedBox(width: 10),
+                  Text('本地嵌入模型', style: Theme.of(context).textTheme.titleSmall),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                subtitle,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: palette.textTertiary,
+                  height: 1.5,
+                ),
+              ),
+            ],
+          );
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              final narrow = constraints.maxWidth < 360;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (narrow) ...[
+                    info,
+                    const SizedBox(height: 10),
+                    Align(alignment: Alignment.centerLeft, child: action),
+                  ] else
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: info),
+                        const SizedBox(width: 8),
+                        action,
+                      ],
+                    ),
+                  const SizedBox(height: 12),
+                  Text(
+                    '模型版本',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: palette.textTertiary,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final variant in model.variants)
+                        _ModelVariantChip(
+                          label:
+                              '${variant.label} · '
+                              '${_megabytes(variant.bytes)} MB',
+                          active: variant.id == model.installedVariant?.id,
+                          selected: variant.id == selected.id,
+                          enabled: !downloading && !rebuilding,
+                          onTap: () => model.selectVariant(variant),
+                        ),
+                    ],
+                  ),
+                  if (downloading) ...[
+                    const SizedBox(height: 12),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(99),
+                      child: LinearProgressIndicator(
+                        value: model.progress,
+                        minHeight: 4,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${_megabytes(model.receivedBytes)} / '
+                            '${_megabytes(model.totalBytes)} MB',
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(color: palette.textTertiary),
+                          ),
+                        ),
+                        Text(
+                          '${(model.progress * 100).round()}%',
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(color: palette.textTertiary),
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (rebuilding) ...[
+                    const SizedBox(height: 12),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(99),
+                      child: LinearProgressIndicator(
+                        value: job.fraction ?? 0,
+                        minHeight: 4,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '正在重建向量索引…',
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(color: palette.textTertiary),
+                          ),
+                        ),
+                        Text(
+                          '${job.done} / ${job.total}',
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(color: palette.textTertiary),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  static String _megabytes(int bytes) =>
+      (bytes / 1024 / 1024).toStringAsFixed(0);
+}
+
+class _ModelVariantChip extends StatelessWidget {
+  const _ModelVariantChip({
+    required this.label,
+    required this.active,
+    required this.selected,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool active;
+  final bool selected;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final highlighted = active || selected;
+    return InkWell(
+      onTap: enabled ? onTap : null,
+      borderRadius: BorderRadius.circular(AppTokens.radiusFull),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: active
+              ? palette.brandSoft
+              : selected
+              ? palette.surface
+              : palette.surfaceSunken,
+          borderRadius: BorderRadius.circular(AppTokens.radiusFull),
+          border: Border.all(
+            color: highlighted ? palette.brand : palette.border,
+            width: selected && !active ? 1.4 : 1,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (active) ...[
+              Icon(
+                Icons.check_circle_rounded,
+                size: 13,
+                color: palette.brandStrong,
+              ),
+              const SizedBox(width: 4),
+            ],
+            Text(
+              label,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: highlighted
+                    ? palette.brandStrong
+                    : palette.textSecondary,
+                fontWeight: highlighted ? FontWeight.w600 : FontWeight.w500,
+              ),
+            ),
+            if (active) ...[
+              const SizedBox(width: 5),
+              Text(
+                '当前',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: palette.brandStrong,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ] else if (selected) ...[
+              const SizedBox(width: 5),
+              Text(
+                '已选择',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: palette.brandStrong,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ],
         ),
       ),
     );
@@ -1639,7 +2167,10 @@ class _AboutUpdateCard extends StatelessWidget {
                 _UpdateMessage(
                   icon: Icons.error_outline_rounded,
                   color: context.palette.danger,
-                  text: updates.error ?? '检查更新失败，请稍后重试。',
+                  text:
+                      '${updates.error ?? '检查更新失败，请稍后重试。'}\n'
+                      '检查更新需要访问 GitHub；如果当前网络访问不了，可以稍后再试。'
+                      '这不影响笔记、Cici 和本地引擎的正常使用。',
                 ),
               ],
               if (release != null) ...[
@@ -1979,37 +2510,59 @@ class _SliderRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        SizedBox(
-          width: 160,
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: context.palette.textSecondary,
+    final labelStyle = Theme.of(
+      context,
+    ).textTheme.bodySmall?.copyWith(color: context.palette.textSecondary);
+    final valueStyle = Theme.of(
+      context,
+    ).textTheme.labelSmall?.copyWith(color: context.palette.textTertiary);
+    final slider = Slider(
+      value: value.clamp(min, max).toDouble(),
+      min: min,
+      max: max,
+      divisions: divisions,
+      onChanged: onChanged,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // The card is much narrower than the window when the settings pane is
+        // squeezed by the Cici dock. A fixed 160px label plus a 56px value
+        // leaves ~40px for the track, which shrinks to a floating thumb. Put
+        // the label and value on their own row and give the slider the full
+        // width instead.
+        if (constraints.maxWidth < 420) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: Text(label, style: labelStyle)),
+                  Text(
+                    labelText,
+                    textAlign: TextAlign.right,
+                    style: valueStyle,
+                  ),
+                ],
+              ),
+              slider,
+            ],
+          );
+        }
+        return Row(
+          children: [
+            SizedBox(width: 160, child: Text(label, style: labelStyle)),
+            Expanded(child: slider),
+            SizedBox(
+              width: 56,
+              child: Text(
+                labelText,
+                textAlign: TextAlign.right,
+                style: valueStyle,
+              ),
             ),
-          ),
-        ),
-        Expanded(
-          child: Slider(
-            value: value.clamp(min, max).toDouble(),
-            min: min,
-            max: max,
-            divisions: divisions,
-            onChanged: onChanged,
-          ),
-        ),
-        SizedBox(
-          width: 56,
-          child: Text(
-            labelText,
-            textAlign: TextAlign.right,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: context.palette.textTertiary,
-            ),
-          ),
-        ),
-      ],
+          ],
+        );
+      },
     );
   }
 }

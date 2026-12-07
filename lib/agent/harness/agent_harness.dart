@@ -669,10 +669,13 @@ class AgentHarness {
 
           if (tool == null) {
             result = ToolResult.error(
-              '未知工具：${call.name}',
+              tools.unknownToolMessage(call.name),
               code: 'unknown_tool',
             );
-            yield NoticeEvent('模型调用了不存在的工具：${call.name}', level: 'warn');
+            yield NoticeEvent(
+              '模型调用了不存在的工具：${call.name}，已让它改用相近的工具',
+              level: 'warn',
+            );
           } else {
             final approvalMode =
                 request.approvalMode ?? settings.settings.approvalMode;
@@ -1219,7 +1222,13 @@ class AgentHarness {
     if (newMemories.isNotEmpty) {
       followUps.add(MemoriesUpdated(newMemories));
     }
+    // The agent may have created the reminder itself. Offering the same thing
+    // as an "add a todo?" card on top of it made people accept it and end up
+    // with two identical rows, so a run that already wrote a task/event does
+    // not propose commitments again.
+    final wroteTask = runCreatedTask(toolCalls);
     if (commitments != null &&
+        !wroteTask &&
         _mayContainCommitment('$userMessage\n$assistantText')) {
       try {
         final suggestions = await commitments!.detect(
@@ -1365,3 +1374,11 @@ class AgentHarness {
     }
   }
 }
+
+/// Tools that write a reminder/event; a run using one of them has already done
+/// what a commitment suggestion would offer to do.
+const Set<String> taskWritingTools = {'task_create', 'calendar_create'};
+
+/// Whether a finished run created a task or calendar event itself.
+bool runCreatedTask(Iterable<ToolCall> calls) =>
+    calls.any((call) => taskWritingTools.contains(call.name));

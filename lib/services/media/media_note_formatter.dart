@@ -64,6 +64,64 @@ String localTranscriptSummary(String transcript, {int maxChars = 140}) {
   return '${text.trimRight()}…';
 }
 
+/// Local fallback for 平衡: insert paragraph breaks only.
+///
+/// 平衡 normally goes through the punctuation-only AI prompt. This deterministic
+/// pass is used only when no provider is configured or a chunk call fails, and
+/// it never changes a character of the transcript.
+String balanceTranscriptParagraphs(
+  String raw, {
+  int linesPerParagraph = 4,
+  int charsPerParagraph = 160,
+}) {
+  final text = raw.trim();
+  if (text.isEmpty) return text;
+
+  final lines = text
+      .split('\n')
+      .map((line) => line.trimRight())
+      .where((line) => line.trim().isNotEmpty)
+      .toList();
+  if (lines.length > 1) {
+    final paragraphs = <String>[];
+    for (var i = 0; i < lines.length; i += linesPerParagraph) {
+      paragraphs.add(lines.skip(i).take(linesPerParagraph).join('\n'));
+    }
+    return paragraphs.join('\n\n');
+  }
+
+  // A one-line transcript (timestamps off) is split after sentence
+  // punctuation. Whitespace is the only thing added.
+  final sentences = <String>[];
+  var start = 0;
+  for (var i = 0; i < text.length; i++) {
+    if ('。！？!?；;'.contains(text[i])) {
+      sentences.add(text.substring(start, i + 1));
+      start = i + 1;
+    }
+  }
+  if (start < text.length) sentences.add(text.substring(start));
+  if (sentences.length <= 1) return text;
+
+  final paragraphs = <String>[];
+  final current = StringBuffer();
+  var length = 0;
+  for (final sentence in sentences) {
+    final piece = sentence.trim();
+    if (piece.isEmpty) continue;
+    if (length > 0 && length + piece.length > charsPerParagraph) {
+      paragraphs.add(current.toString().trim());
+      current.clear();
+      length = 0;
+    }
+    if (length > 0) current.write(' ');
+    current.write(piece);
+    length += piece.length;
+  }
+  if (current.isNotEmpty) paragraphs.add(current.toString().trim());
+  return paragraphs.join('\n\n');
+}
+
 /// The body sits under `## 正文`, so AI section headings must be one level
 /// deeper. Without this, every `## 要点` visually ended the 正文 section and
 /// made it look empty.

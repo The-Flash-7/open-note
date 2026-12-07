@@ -60,9 +60,8 @@ class _SplitHandleState extends State<SplitHandle> {
       onExit: (_) => _setHovered(false),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onHorizontalDragUpdate: (details) => widget.onDrag(
-          widget.invert ? -details.delta.dx : details.delta.dx,
-        ),
+        onHorizontalDragUpdate: (details) =>
+            widget.onDrag(widget.invert ? -details.delta.dx : details.delta.dx),
         child: SizedBox(
           width: widget.hitWidth,
           child: Center(

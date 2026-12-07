@@ -5,6 +5,7 @@ import 'package:flutter/material.dart' hide Text;
 import '../components/app_text.dart';
 
 import '../../ai/ai_client.dart';
+import '../../ai/provider.dart';
 import '../../domain/ai_provider.dart';
 import '../components/app_dialog.dart';
 import '../components/app_toast.dart';
@@ -19,6 +20,8 @@ class ProviderCard extends StatefulWidget {
     required this.onSetActive,
     required this.onSaved,
     required this.onRemoved,
+    required this.expanded,
+    required this.onExpansionChanged,
   });
 
   final AiProviderConfig provider;
@@ -26,6 +29,12 @@ class ProviderCard extends StatefulWidget {
   final VoidCallback onSetActive;
   final ValueChanged<AiProviderConfig> onSaved;
   final VoidCallback onRemoved;
+
+  /// Expansion lives in the settings page, not in this card: switching
+  /// sections disposes the card, and local state used to make every provider
+  /// spring open again when the user came back.
+  final bool expanded;
+  final ValueChanged<bool> onExpansionChanged;
 
   @override
   State<ProviderCard> createState() => _ProviderCardState();
@@ -44,6 +53,7 @@ class _ProviderCardState extends State<ProviderCard> {
   late final TextEditingController _apiKey = TextEditingController(
     text: widget.provider.apiKey,
   );
+  final TextEditingController _newModel = TextEditingController();
   late final TextEditingController _context = TextEditingController(
     text: widget.provider.contextWindow == null
         ? ''
@@ -52,7 +62,6 @@ class _ProviderCardState extends State<ProviderCard> {
   late List<AiModelInfo> _models = widget.provider.models;
   bool _showKey = false;
   bool _busy = false;
-  bool _expanded = false;
 
   @override
   void dispose() {
@@ -61,8 +70,13 @@ class _ProviderCardState extends State<ProviderCard> {
     _model.dispose();
     _apiKey.dispose();
     _context.dispose();
+    _newModel.dispose();
     super.dispose();
   }
+
+  bool get _expanded => widget.expanded;
+
+  void _toggleExpanded() => widget.onExpansionChanged(!_expanded);
 
   AiProviderConfig get _current => widget.provider.copyWith(
     name: _name.text.trim(),
@@ -112,34 +126,55 @@ class _ProviderCardState extends State<ProviderCard> {
   Future<void> _fetchModels() async {
     setState(() => _busy = true);
     try {
-      final models = await AiClient(_current).fetchModels();
+      final fetched = await AiClient(_current).fetchModels();
       if (!mounted) return;
-      if (models.isEmpty) {
-        AppToast.show(
-          context,
-          '没有拉到模型列表，请检查服务商是否支持 /models',
-          type: AppToastType.warning,
-        );
-        return;
-      }
-      setState(() => _models = models);
+      setState(() {
+        // A fetched list is authoritative: keeping old preset ids next to the
+        // real ones was exactly what made a successful fetch look wrong. The
+        // current model is the one exception — if the provider no longer lists
+        // it, keep it selectable instead of silently changing the active model.
+        final current = _model.text.trim();
+        final fetchedIds = fetched.map((model) => model.id).toSet();
+        final next = [...fetched];
+        if (current.isNotEmpty && !fetchedIds.contains(current)) {
+          next.insert(
+            0,
+            _modelInfo(current) ??
+                AiModelInfo(
+                  id: current,
+                  contextWindow: ModelContextWindows.guess(current),
+                ),
+          );
+        }
+        _models = next;
+        if (current.isEmpty || !next.any((model) => model.id == current)) {
+          _model.text = fetched.first.id;
+        }
+      });
+      // Persist immediately: the point of fetching is that the chat header can
+      // switch to these models without another save round-trip.
+      widget.onSaved(_current);
+      if (!mounted) return;
       final selected = await showAppDialog<String>(
         context: context,
-        title: '选择模型',
+        title: '选择默认模型',
         maxWidth: 460,
         child: SizedBox(
           height: 360,
           child: ListView.builder(
-            itemCount: models.length,
+            itemCount: fetched.length,
             itemBuilder: (context, index) {
-              final model = models[index];
+              final model = fetched[index];
               return ListTile(
                 dense: true,
                 title: Text(model.label),
                 subtitle: Text(
-                  '上下文 ${_windowLabel(model)} · '
+                  '${model.id} · 上下文 ${_windowLabel(model)} · '
                   '${model.supportsTools ? '支持工具' : '不支持工具'}',
                 ),
+                trailing: _model.text.trim() == model.id
+                    ? const Icon(Icons.check_rounded, size: 18)
+                    : null,
                 onTap: () => Navigator.of(context).pop(model.id),
               );
             },
@@ -148,7 +183,21 @@ class _ProviderCardState extends State<ProviderCard> {
       );
       if (selected != null) {
         _model.text = selected;
-        await _save();
+        widget.onSaved(_current);
+      }
+      if (!mounted) return;
+      AppToast.show(
+        context,
+        '已更新模型列表，共 ${fetched.length} 个可用模型',
+        type: AppToastType.success,
+      );
+    } on AiProviderException catch (error) {
+      if (mounted) {
+        AppToast.show(
+          context,
+          '拉取模型失败：${error.message}',
+          type: AppToastType.error,
+        );
       }
     } catch (error) {
       if (mounted) {
@@ -159,10 +208,43 @@ class _ProviderCardState extends State<ProviderCard> {
     }
   }
 
+  void _addManualModel() {
+    final id = _newModel.text.trim();
+    if (id.isEmpty) return;
+    if (_models.any((model) => model.id == id)) {
+      AppToast.show(context, '模型列表中已经有 $id', type: AppToastType.warning);
+      return;
+    }
+    setState(() {
+      _models = [
+        ..._models,
+        AiModelInfo(id: id, contextWindow: ModelContextWindows.guess(id)),
+      ];
+      if (_model.text.trim().isEmpty) _model.text = id;
+      _newModel.clear();
+    });
+  }
+
+  void _removeModel(AiModelInfo model) {
+    setState(() {
+      _models = _models.where((m) => m.id != model.id).toList();
+      if (_model.text.trim() == model.id) {
+        _model.text = _models.isEmpty ? '' : _models.first.id;
+      }
+    });
+  }
+
   /// What the picker shows for a model the provider did not describe.
   String _windowLabel(AiModelInfo model) {
     final window = model.contextWindow ?? ModelContextWindows.guess(model.id);
     return window == null ? '未知' : ModelContextWindows.label(window);
+  }
+
+  AiModelInfo? _modelInfo(String id) {
+    for (final model in _models) {
+      if (model.id == id) return model;
+    }
+    return null;
   }
 
   /// The limit the app will budget against, for the hint under the field.
@@ -170,7 +252,7 @@ class _ProviderCardState extends State<ProviderCard> {
     final typed = ModelContextWindows.parse(_context.text);
     if (typed != null) return typed;
     final model = _model.text.trim();
-    final declared = widget.provider.modelInfo(model)?.contextWindow;
+    final declared = _modelInfo(model)?.contextWindow;
     if (declared != null && declared != AiProviderConfig.legacyContextWindow) {
       return declared;
     }
@@ -204,7 +286,7 @@ class _ProviderCardState extends State<ProviderCard> {
       child: Column(
         children: [
           InkWell(
-            onTap: () => setState(() => _expanded = !_expanded),
+            onTap: _toggleExpanded,
             borderRadius: BorderRadius.circular(AppTokens.radiusLG),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
@@ -295,7 +377,7 @@ class _ProviderCardState extends State<ProviderCard> {
                     ),
                   IconButton(
                     tooltip: _expanded ? '收起' : '配置',
-                    onPressed: () => setState(() => _expanded = !_expanded),
+                    onPressed: _toggleExpanded,
                     icon: Icon(
                       _expanded
                           ? Icons.expand_less_rounded
@@ -330,24 +412,12 @@ class _ProviderCardState extends State<ProviderCard> {
                     hint: 'https://api.deepseek.com',
                   ),
                   const SizedBox(height: 10),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Expanded(
-                        child: _field(
-                          context,
-                          label: '默认模型',
-                          controller: _model,
-                          hint: 'deepseek-chat',
-                          onChanged: (_) => setState(() {}),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      OutlinedButton(
-                        onPressed: _busy ? null : _fetchModels,
-                        child: const Text('拉取模型'),
-                      ),
-                    ],
+                  _field(
+                    context,
+                    label: '默认模型',
+                    controller: _model,
+                    hint: '例如 deepseek-flash',
+                    onChanged: (_) => setState(() {}),
                   ),
                   const SizedBox(height: 10),
                   Row(
@@ -373,6 +443,83 @@ class _ProviderCardState extends State<ProviderCard> {
                                 fontSize: 10.5,
                               ),
                         ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Text(
+                        '模型列表',
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        '${_models.length}',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: palette.textTertiary,
+                          fontSize: 10,
+                        ),
+                      ),
+                      const Spacer(),
+                      TextButton.icon(
+                        onPressed: _busy ? null : _fetchModels,
+                        icon: _busy
+                            ? const SizedBox(
+                                width: 12,
+                                height: 12,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 1.6,
+                                ),
+                              )
+                            : const Icon(Icons.sync_rounded, size: 15),
+                        label: const Text('从服务商拉取'),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          minimumSize: const Size(0, 30),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  if (_models.isEmpty)
+                    Text(
+                      '还没有模型。点「从服务商拉取」，或在下面手动添加模型 ID。',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: palette.textTertiary,
+                        height: 1.5,
+                      ),
+                    )
+                  else
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final model in _models)
+                          _modelChip(context, model, palette),
+                      ],
+                    ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _newModel,
+                          style: Theme.of(context).textTheme.bodySmall,
+                          onSubmitted: (_) => _addManualModel(),
+                          decoration: const InputDecoration(
+                            hintText: '手动添加模型 ID，例如 deepseek-flash',
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        onPressed: _addManualModel,
+                        child: const Text('添加'),
                       ),
                     ],
                   ),
@@ -410,13 +557,13 @@ class _ProviderCardState extends State<ProviderCard> {
                         child: const Text('测试连接'),
                       ),
                       const Spacer(),
-                      if (widget.provider.id == 'custom')
+                      if (!widget.active)
                         TextButton(
                           onPressed: () async {
                             if (await showConfirmDialog(
                               context,
-                              title: '删除这个提供商？',
-                              message: '配置与本地保存的 Key 将被删除。',
+                              title: '删除「${widget.provider.name}」？',
+                              message: '配置与本地保存的 Key 将被删除；当前使用的服务商不能删除。',
                               confirmLabel: '删除',
                               destructive: true,
                             )) {
@@ -439,6 +586,82 @@ class _ProviderCardState extends State<ProviderCard> {
             duration: AppTokens.motionNormal,
           ),
         ],
+      ),
+    );
+  }
+
+  /// A model the provider offers. Tapping the label sets it as the default;
+  /// the close button is a separate hit target, so removing a model never also
+  /// selects it.
+  Widget _modelChip(
+    BuildContext context,
+    AiModelInfo model,
+    AppPalette palette,
+  ) {
+    final selected = _model.text.trim() == model.id;
+    final label = model.name ?? model.id;
+    return Tooltip(
+      message: '${model.id}\n上下文 ${_windowLabel(model)}',
+      child: Container(
+        decoration: BoxDecoration(
+          color: selected ? palette.brandSoft : palette.surfaceSunken,
+          borderRadius: BorderRadius.circular(AppTokens.radiusFull),
+          border: Border.all(color: selected ? palette.brand : palette.border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            InkWell(
+              onTap: () => setState(() => _model.text = model.id),
+              borderRadius: BorderRadius.horizontal(
+                left: Radius.circular(AppTokens.radiusFull),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(9, 5, 3, 5),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (selected) ...[
+                      Icon(
+                        Icons.check_circle_rounded,
+                        size: 12,
+                        color: palette.brandStrong,
+                      ),
+                      const SizedBox(width: 4),
+                    ],
+                    Text(
+                      label,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: selected
+                            ? palette.brandStrong
+                            : palette.textSecondary,
+                        fontWeight: selected
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                        fontSize: 10.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            InkWell(
+              onTap: () => _removeModel(model),
+              borderRadius: BorderRadius.horizontal(
+                right: Radius.circular(AppTokens.radiusFull),
+              ),
+              child: SizedBox(
+                width: 26,
+                height: 26,
+                child: Icon(
+                  Icons.close_rounded,
+                  size: 13,
+                  color: palette.textTertiary,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -97,6 +97,9 @@ class SettingsStore extends ChangeNotifier {
   }
 
   Future<void> removeProvider(String id) async {
+    // The provider powering the current session cannot be deleted from under
+    // it; the user has to switch to another provider first.
+    if (_settings.activeProviderId == id) return;
     final providers = _settings.providers
         .where((provider) => provider.id != id)
         .toList();

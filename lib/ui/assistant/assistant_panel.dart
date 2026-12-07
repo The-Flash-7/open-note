@@ -15,10 +15,12 @@ import '../i18n/app_localizations.dart';
 import 'package:flutter/services.dart';
 
 import '../../agent/harness/agent_types.dart';
+import '../../agent/multiagent/profiles.dart';
 import '../../ai/models.dart';
 import '../../app/app_scope.dart';
 import '../../app/app_state.dart';
 import '../../data/database/event_dao.dart';
+import '../../domain/ai_provider.dart';
 import '../../domain/conversation.dart';
 import '../../domain/skill.dart';
 import '../../domain/tool_call.dart';
@@ -875,9 +877,6 @@ class _AssistantPanelState extends State<AssistantPanel> {
       (p) => p.id == profileId,
       orElse: () => AppScope.servicesOf(context).profiles.first,
     );
-    final provider = AppScope.servicesOf(
-      context,
-    ).settings.settings.activeProvider;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         immersive ? 24 : 14,
@@ -930,44 +929,24 @@ class _AssistantPanelState extends State<AssistantPanel> {
                         ),
                       ),
                     ),
+                    const SizedBox(width: 10),
+                    // The expert used to share the line below with the model,
+                    // which left too little room for either name. It now sits
+                    // on the title line, where there is free space, and the
+                    // model gets the full width underneath.
+                    Flexible(
+                      child: _ExpertSwitcher(
+                        chat: chat,
+                        profiles: AppScope.servicesOf(context).profiles,
+                        currentId: profile.id,
+                        currentIcon: _profileIcon(profile.icon),
+                        iconFor: _profileIcon,
+                      ),
+                    ),
                   ],
                 ),
-                Text(
-                  '${context.tr(profile.name)} · ${provider?.defaultModel ?? context.tr('未配置模型')}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: palette.textTertiary,
-                    fontSize: 10,
-                  ),
-                ),
+                _ChatModelSwitcher(chat: chat),
               ],
-            ),
-          ),
-          PopupMenuButton<String>(
-            tooltip: context.tr('选择专家'),
-            onSelected: chat.setProfile,
-            itemBuilder: (context) => [
-              for (final p in AppScope.servicesOf(context).profiles)
-                PopupMenuItem(
-                  value: p.id,
-                  child: Row(
-                    children: [
-                      Icon(
-                        _profileIcon(p.icon),
-                        size: 16,
-                        color: palette.textSecondary,
-                      ),
-                      const SizedBox(width: 8),
-                      Flexible(child: Text(p.name)),
-                    ],
-                  ),
-                ),
-            ],
-            icon: Icon(
-              Icons.auto_awesome_rounded,
-              size: 17,
-              color: palette.textTertiary,
             ),
           ),
           _HeaderIcon(
@@ -1362,6 +1341,14 @@ class _AssistantPanelState extends State<AssistantPanel> {
             onAccept: () async {
               final creation = await chat.acceptDetected(detected);
               if (!context.mounted) return;
+              if (creation != null && !creation.created) {
+                AppToast.show(
+                  context,
+                  '这条待办已经在任务列表里了',
+                  type: AppToastType.success,
+                );
+                return;
+              }
               final schedule = creation?.schedule;
               if (schedule == null) {
                 AppToast.show(context, '已添加到任务', type: AppToastType.success);
@@ -2593,6 +2580,364 @@ class _StudyRailRevealState extends State<_StudyRailReveal>
         ),
       ),
     );
+  }
+}
+
+typedef _ModelChoice = ({String providerId, String modelId});
+
+/// The current expert, shown on the title line next to "Cici".
+///
+/// It has its own anchored menu for the same reason the model line does: the
+/// header is narrow, and a small text target is easier to hit than an icon
+/// that gives no clue which expert is active.
+class _ExpertSwitcher extends StatefulWidget {
+  const _ExpertSwitcher({
+    required this.chat,
+    required this.profiles,
+    required this.currentId,
+    required this.currentIcon,
+    required this.iconFor,
+  });
+
+  final ChatController chat;
+  final List<AgentProfile> profiles;
+  final String currentId;
+  final IconData currentIcon;
+  final IconData Function(String) iconFor;
+
+  @override
+  State<_ExpertSwitcher> createState() => _ExpertSwitcherState();
+}
+
+class _ExpertSwitcherState extends State<_ExpertSwitcher> {
+  final GlobalKey _anchor = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final profile = widget.profiles.firstWhere(
+      (item) => item.id == widget.currentId,
+      orElse: () => widget.profiles.first,
+    );
+    return Tooltip(
+      message: context.tr('切换专家'),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: InkWell(
+          key: _anchor,
+          onTap: widget.chat.streaming ? null : () => _openMenu(context),
+          borderRadius: BorderRadius.circular(AppTokens.radiusSM),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(widget.currentIcon, size: 12, color: palette.textTertiary),
+                const SizedBox(width: 3),
+                Flexible(
+                  child: Text(
+                    context.tr(profile.name),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: palette.textSecondary,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 2),
+                Icon(
+                  Icons.expand_more_rounded,
+                  size: 12,
+                  color: palette.textTertiary,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openMenu(BuildContext context) async {
+    final box = _anchor.currentContext?.findRenderObject() as RenderBox?;
+    final overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox?;
+    if (box == null || overlay == null) return;
+    final topLeft = box.localToGlobal(Offset.zero, ancestor: overlay);
+    final bottomRight = box.localToGlobal(
+      box.size.bottomRight(Offset.zero),
+      ancestor: overlay,
+    );
+    final palette = context.palette;
+    final selected = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        Rect.fromPoints(topLeft, bottomRight),
+        Offset.zero & overlay.size,
+      ),
+      // PopupMenu rounds its width to 56px steps; leaving the minimum out lets
+      // a short list settle at the narrowest step and a longer expert name
+      // push it to the next one automatically.
+      constraints: const BoxConstraints(minWidth: 80, maxWidth: 280),
+      items: [
+        for (final profile in widget.profiles)
+          PopupMenuItem<String>(
+            value: profile.id,
+            height: 44,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(
+              children: [
+                Icon(
+                  widget.iconFor(profile.icon),
+                  size: 14,
+                  color: profile.id == widget.currentId
+                      ? palette.brandStrong
+                      : palette.textSecondary,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    profile.name,
+                    style: const TextStyle(fontSize: 14),
+                  ),
+                ),
+                if (profile.id == widget.currentId)
+                  Icon(
+                    Icons.check_rounded,
+                    size: 12,
+                    color: palette.brandStrong,
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+    if (selected != null && selected != widget.currentId) {
+      widget.chat.setProfile(selected);
+    }
+  }
+}
+
+/// The model line under the header title.
+///
+/// Clicking it opens every configured provider's models, grouped by provider,
+/// so a user with several Coding Plan keys can switch between them without
+/// opening Settings. Picking one makes that provider active and stores the
+/// chosen model as its default.
+class _ChatModelSwitcher extends StatefulWidget {
+  const _ChatModelSwitcher({required this.chat});
+
+  final ChatController chat;
+
+  @override
+  State<_ChatModelSwitcher> createState() => _ChatModelSwitcherState();
+}
+
+class _ChatModelSwitcherState extends State<_ChatModelSwitcher> {
+  /// The tappable line, used to place the menu directly under it.
+  final GlobalKey _anchor = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final palette = context.palette;
+    final settings = AppScope.servicesOf(context).settings.settings;
+    final active = settings.activeProvider;
+    final providers = settings.providers
+        .where((provider) => provider.isConfigured)
+        .toList();
+    final modelLabel = active == null || active.defaultModel.trim().isEmpty
+        ? context.tr('未配置模型')
+        : active.modelInfo(active.defaultModel)?.label ?? active.defaultModel;
+    final style = theme.textTheme.labelSmall?.copyWith(
+      color: palette.textTertiary,
+      fontSize: 10,
+    );
+    final label = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(
+            modelLabel,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style?.copyWith(
+              color: active == null ? palette.danger : palette.textSecondary,
+              fontWeight: FontWeight.w600,
+              fontSize: 10.5,
+            ),
+          ),
+        ),
+        if (providers.isNotEmpty)
+          Icon(
+            Icons.expand_more_rounded,
+            size: 13,
+            color: palette.textTertiary,
+          ),
+      ],
+    );
+    if (providers.isEmpty) return label;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: InkWell(
+        key: _anchor,
+        onTap: widget.chat.streaming
+            ? null
+            : () => _openMenu(context, providers, active),
+        borderRadius: BorderRadius.circular(AppTokens.radiusSM),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 1),
+          child: label,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openMenu(
+    BuildContext context,
+    List<AiProviderConfig> providers,
+    AiProviderConfig? active,
+  ) async {
+    final box = _anchor.currentContext?.findRenderObject() as RenderBox?;
+    final overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox?;
+    if (box == null || overlay == null) return;
+    final topLeft = box.localToGlobal(Offset.zero, ancestor: overlay);
+    final bottomRight = box.localToGlobal(
+      box.size.bottomRight(Offset.zero),
+      ancestor: overlay,
+    );
+    final choice = await showMenu<_ModelChoice>(
+      context: context,
+      position: RelativeRect.fromRect(
+        Rect.fromPoints(topLeft, bottomRight),
+        Offset.zero & overlay.size,
+      ),
+      constraints: const BoxConstraints(minWidth: 260, maxWidth: 360),
+      items: _items(context, providers, active),
+    );
+    if (choice == null || !mounted) return;
+    await _apply(context, choice);
+  }
+
+  List<PopupMenuEntry<_ModelChoice>> _items(
+    BuildContext context,
+    List<AiProviderConfig> providers,
+    AiProviderConfig? active,
+  ) {
+    final entries = <PopupMenuEntry<_ModelChoice>>[];
+    for (final provider in providers) {
+      if (entries.isNotEmpty) {
+        entries.add(const PopupMenuDivider(height: 7));
+      }
+      entries.add(
+        PopupMenuItem<_ModelChoice>(
+          enabled: false,
+          height: 28,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  provider.name,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (provider.id == active?.id)
+                Text(
+                  context.tr('当前'),
+                  style: TextStyle(
+                    fontSize: 9,
+                    color: context.palette.brandStrong,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+      for (final model in _modelsFor(provider)) {
+        final selected =
+            provider.id == active?.id &&
+            model.id == active?.defaultModel.trim();
+        entries.add(
+          PopupMenuItem<_ModelChoice>(
+            height: 46,
+            value: (providerId: provider.id, modelId: model.id),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 22,
+                  child: selected
+                      ? Icon(
+                          Icons.check_rounded,
+                          size: 16,
+                          color: context.palette.brandStrong,
+                        )
+                      : null,
+                ),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        model.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      if (model.label != model.id)
+                        Text(
+                          model.id,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            color: context.palette.textTertiary,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+    }
+    return entries;
+  }
+
+  List<AiModelInfo> _modelsFor(AiProviderConfig provider) {
+    final models = [...provider.models];
+    final current = provider.defaultModel.trim();
+    if (current.isNotEmpty && !models.any((model) => model.id == current)) {
+      models.insert(
+        0,
+        AiModelInfo(id: current, contextWindow: provider.contextWindow),
+      );
+    }
+    return models;
+  }
+
+  Future<void> _apply(BuildContext context, _ModelChoice choice) async {
+    final store = AppScope.servicesOf(context).settings;
+    final provider = store.settings.providers.firstWhere(
+      (item) => item.id == choice.providerId,
+      orElse: () => store.settings.providers.first,
+    );
+    if (store.settings.activeProviderId != provider.id) {
+      await store.setActiveProvider(provider.id);
+    }
+    if (provider.defaultModel != choice.modelId) {
+      await store.upsertProvider(
+        provider.copyWith(defaultModel: choice.modelId),
+      );
+    }
   }
 }
 

@@ -81,8 +81,7 @@ class _SectionBodyState extends State<SectionBody> {
     // the agent created while the user was in the chat).
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final refreshable =
-          _keys[section]?.currentState as SectionRefreshable?;
+      final refreshable = _keys[section]?.currentState as SectionRefreshable?;
       refreshable?.refreshSection();
     });
   }

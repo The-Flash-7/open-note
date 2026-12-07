@@ -192,6 +192,15 @@ class ChunkDao {
     );
   }
 
+  /// Clears every stored vector so the next embedding pass re-embeds the
+  /// corpus with the newly selected model variant.
+  Future<void> clearEmbeddings() async {
+    await _db.update('note_chunks', {
+      'embedding': null,
+      'embedding_model': null,
+    });
+  }
+
   Future<int> count() async {
     final result = await _db.rawQuery('SELECT COUNT(*) AS c FROM note_chunks');
     return (result.first['c'] as num?)?.toInt() ?? 0;

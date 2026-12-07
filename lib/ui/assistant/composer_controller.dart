@@ -207,13 +207,13 @@ class ComposerController extends TextEditingController {
     final composing = withComposing && value.composing.isValid
         ? value.composing
         : TextRange.empty;
-    final hasComposing =
-        !composing.isCollapsed && composing.end <= text.length;
+    final hasComposing = !composing.isCollapsed && composing.end <= text.length;
     if (tokens.isEmpty && !hasComposing) {
       return TextSpan(style: style, text: text);
     }
     final base = style ?? DefaultTextStyle.of(context).style;
-    final tokenStyle = this.tokenStyle?.call(context, base) ??
+    final tokenStyle =
+        this.tokenStyle?.call(context, base) ??
         base.copyWith(
           color: context.palette.brandStrong,
           backgroundColor: context.palette.brandSoft,
@@ -245,9 +245,8 @@ class ComposerController extends TextEditingController {
       final inToken = tokens.any(
         (token) => start >= token.start && end <= token.end,
       );
-      final inComposing = hasComposing &&
-          start >= composing.start &&
-          end <= composing.end;
+      final inComposing =
+          hasComposing && start >= composing.start && end <= composing.end;
       if (!inToken && !inComposing) {
         children.add(TextSpan(text: text.substring(start, end)));
         continue;
@@ -256,9 +255,7 @@ class ComposerController extends TextEditingController {
       if (inComposing) {
         segment = segment.merge(composingStyle);
       }
-      children.add(
-        TextSpan(text: text.substring(start, end), style: segment),
-      );
+      children.add(TextSpan(text: text.substring(start, end), style: segment));
     }
     return TextSpan(style: style, children: children);
   }

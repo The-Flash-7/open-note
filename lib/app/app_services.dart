@@ -53,6 +53,7 @@ import '../data/database/task_dao.dart';
 import '../services/attachment_store.dart';
 import '../services/embedding_client.dart';
 import '../services/engine_installer.dart';
+import '../services/local_embedding_model.dart';
 import '../services/media/media_import_service.dart';
 import '../services/media/media_tool_manager.dart';
 import '../services/note_service.dart';
@@ -92,6 +93,7 @@ class AppServices {
     required this.system,
     required this.web,
     required this.embeddingClient,
+    required this.embeddingModel,
     required this.python,
     required this.toolRegistry,
     required this.toolDependencies,
@@ -131,6 +133,7 @@ class AppServices {
   final SystemBridge system;
   final WebService web;
   final EmbeddingClient embeddingClient;
+  final LocalEmbeddingModel embeddingModel;
   final PythonGateway python;
   final ToolRegistry toolRegistry;
   final ToolDependencies toolDependencies;
@@ -167,6 +170,17 @@ class AppServices {
     final usageDao = UsageDao(database);
 
     final python = PythonGateway();
+    final embeddingModel = LocalEmbeddingModel(
+      database.rootDirectory,
+      preferredVariantId: settings.settings.localEmbeddingVariant,
+      onVariantSelected: (variant) {
+        unawaited(
+          settings.patch(
+            (current) => current.copyWith(localEmbeddingVariant: variant),
+          ),
+        );
+      },
+    );
     final embeddingClient = EmbeddingClient(
       gateway: python,
       settings: () => settings.settings,
@@ -431,6 +445,7 @@ class AppServices {
       system: system,
       web: web,
       embeddingClient: embeddingClient,
+      embeddingModel: embeddingModel,
       python: python,
       toolRegistry: toolRegistry,
       toolDependencies: toolDependencies,
@@ -456,7 +471,7 @@ class AppServices {
       supportDirectory: database.rootDirectory,
       settings: settings.settings,
     );
-    if (started) {
+    if (started && embeddingModel.hasAnyInstalled) {
       await indexer.embedMissing();
     }
   }
@@ -467,7 +482,9 @@ class AppServices {
       // legacy library. The rest can be rebuilt from settings at any time.
       await Future<void>.delayed(const Duration(seconds: 2));
       await indexer.indexAll(limit: 300);
-      if (settings.settings.ragEnabled && python.isRunning) {
+      if (settings.settings.ragEnabled &&
+          python.isRunning &&
+          embeddingModel.hasAnyInstalled) {
         await indexer.embedMissing();
       }
     } catch (error, stack) {
@@ -484,6 +501,7 @@ class AppServices {
     automationEngine.dispose();
     updates.dispose();
     await pluginManager.dispose();
+    embeddingModel.dispose();
     await python.stop();
     events.dispose();
     commands.dispose();

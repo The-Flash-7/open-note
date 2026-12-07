@@ -182,6 +182,18 @@ class NotesController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Id of the note created by the most recent "new note" action. The editor
+  /// uses it to open straight into writing, because a fresh note exists to be
+  /// typed into while existing notes open in reading mode.
+  String? _lastCreatedId;
+  String? get lastCreatedId => _lastCreatedId;
+
+  /// Consumes the marker so re-opening the same note later uses the saved
+  /// layout instead of forcing write mode again.
+  void consumeCreated(String id) {
+    if (_lastCreatedId == id) _lastCreatedId = null;
+  }
+
   Future<Note?> create() async {
     final note = await services.noteService.create(
       content: '',
@@ -190,6 +202,7 @@ class NotesController extends ChangeNotifier {
     );
     _filter = NoteFilter.all;
     _query = '';
+    _lastCreatedId = note.id;
     await refresh();
     await select(note.id);
     return note;
