@@ -65,6 +65,14 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   fake_async: ^1.3.3
 
+hooks:
+  user_defines:
+    sqlite3:
+      # Build SQLite from the vendored amalgamation instead of downloading a
+      # prebuilt DLL from GitHub during the first Windows build.
+      source: source
+      path: third_party/sqlite3/sqlite3.c
+
 flutter:
   uses-material-design: true
 
