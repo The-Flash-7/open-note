@@ -7,6 +7,8 @@ import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../core/app_info.dart';
+import '../core/logger.dart';
+import '../core/network_logging.dart';
 import '../domain/app_release.dart';
 
 typedef UpdateProgress =
@@ -39,7 +41,7 @@ class UpdateService {
     Future<void> Function(String path)? installerOpener,
   }) : _dio =
            dio ??
-           Dio(
+           (Dio(
              BaseOptions(
                connectTimeout: const Duration(seconds: 15),
                receiveTimeout: const Duration(seconds: 30),
@@ -48,7 +50,7 @@ class UpdateService {
                  'X-GitHub-Api-Version': '2022-11-28',
                },
              ),
-           ),
+           )..interceptors.add(appNetworkLogger('update'))),
        _releasesUri =
            releasesUri ??
            (_feedOverride.isNotEmpty
@@ -77,7 +79,13 @@ class UpdateService {
         _releasesUri,
         options: Options(responseType: ResponseType.json),
       );
-    } on DioException catch (error) {
+    } on DioException catch (error, stack) {
+      AppLogger.instance.warn(
+        'update',
+        'Update check failed',
+        error: error,
+        stackTrace: stack,
+      );
       throw UpdateException('暂时无法检查更新', detail: _networkDetail(error));
     }
     if (response.statusCode != 200) {
@@ -170,14 +178,26 @@ class UpdateService {
         if (await target.exists()) await target.delete();
         await partial.rename(target.path);
         return target.path;
-      } on DioException catch (error) {
+      } on DioException catch (error, stack) {
         if (CancelToken.isCancel(error)) {
           if (await partial.exists()) await partial.delete();
           rethrow;
         }
+        AppLogger.instance.warn(
+          'update',
+          'Installer download failed',
+          error: error,
+          stackTrace: stack,
+        );
         lastError = UpdateException('下载安装包失败', detail: _networkDetail(error));
         if (await partial.exists()) await partial.delete();
-      } on UpdateException catch (error) {
+      } on UpdateException catch (error, stack) {
+        AppLogger.instance.warn(
+          'update',
+          'Installer validation failed',
+          error: error,
+          stackTrace: stack,
+        );
         lastError = error;
         if (await partial.exists()) await partial.delete();
       }

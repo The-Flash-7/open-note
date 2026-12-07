@@ -7,13 +7,26 @@ import 'dart:io';
 
 import 'package:archive/archive.dart';
 import 'package:archive/archive_io.dart';
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
+import 'package:dio/io.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/logger.dart';
+import '../../core/network_logging.dart';
 import '../../core/platform_info.dart';
 import '../../domain/app_settings.dart';
+import 'whisper_model_manifest.dart';
 import 'whisper_release_feed.dart';
+
+class MediaModelDownloadException implements Exception {
+  const MediaModelDownloadException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
 
 enum MediaTool { ffmpeg, ytDlp, whisper }
 
@@ -80,7 +93,41 @@ class MediaToolManager {
       receiveTimeout: const Duration(minutes: 30),
       followRedirects: true,
     ),
-  );
+  )..interceptors.add(appNetworkLogger('media-tools'));
+
+  Dio? _fallbackModelDio;
+
+  Dio get _insecureModelDio =>
+      _fallbackModelDio ??= _createModelDio(insecure: true);
+
+  Dio _createModelDio({required bool insecure}) {
+    final dio = Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 20),
+        receiveTimeout: const Duration(minutes: 30),
+        followRedirects: true,
+      ),
+    );
+    if (insecure) {
+      dio.httpClientAdapter = IOHttpClientAdapter(
+        createHttpClient: () {
+          final client = HttpClient()
+            ..connectionTimeout = const Duration(seconds: 20)
+            ..badCertificateCallback = (certificate, host, port) {
+              // Only Hugging Face endpoints may use the checksum fallback.
+              return host == 'hf-mirror.com' ||
+                  host.endsWith('.hf-mirror.com') ||
+                  host == 'huggingface.co' ||
+                  host.endsWith('.huggingface.co') ||
+                  host.endsWith('.hf.co');
+            };
+          return client;
+        },
+      );
+    }
+    dio.interceptors.add(appNetworkLogger('media-model'));
+    return dio;
+  }
 
   final Map<MediaTool, MediaToolInfo> _tools = {};
 
@@ -302,6 +349,7 @@ class MediaToolManager {
         fraction: 0.05,
       ),
     );
+    AppLogger.instance.info('media-tools', 'Installing ${_label(tool)}');
     final installed =
         await _tryPackageManager(tool, onProgress) ||
         await _downloadRelease(tool, onProgress);
@@ -310,6 +358,11 @@ class MediaToolManager {
       throw StateError('${_label(tool)} 安装后仍无法找到可执行文件');
     }
     await _persistStatus();
+    AppLogger.instance.info(
+      'media-tools',
+      '${_label(tool)} ready',
+      data: {'path': _tools[tool]?.path, 'version': _tools[tool]?.version},
+    );
     onProgress?.call(
       MediaProgress(
         stage: 'install',
@@ -586,7 +639,13 @@ class MediaToolManager {
           validate: _looksLikeZip,
         );
         if (await _installWhisperArchive(temp, tag)) return true;
-      } catch (error) {
+      } catch (error, stack) {
+        AppLogger.instance.warn(
+          'whisper-install',
+          '$tag/$asset failed',
+          error: error,
+          stackTrace: stack,
+        );
         await _logWhisper('$tag/$asset failed: $error');
       } finally {
         if (temp.existsSync()) {
@@ -624,7 +683,13 @@ class MediaToolManager {
       await _makeExecutable(target);
       await _logWhisper('$tag: installed ${target.path}');
       return true;
-    } catch (error) {
+    } catch (error, stack) {
+      AppLogger.instance.warn(
+        'whisper-install',
+        '$tag: archive install failed',
+        error: error,
+        stackTrace: stack,
+      );
       await _logWhisper('$tag: archive install failed: $error');
       return false;
     } finally {
@@ -732,6 +797,7 @@ class MediaToolManager {
       File(p.join(toolsDirectory.path, 'whisper-install.log'));
 
   Future<void> _logWhisper(String message) async {
+    AppLogger.instance.info('whisper-install', message);
     if (!Platform.isWindows) return;
     try {
       await toolsDirectory.create(recursive: true);
@@ -859,9 +925,14 @@ class MediaToolManager {
           );
         }
         return;
-      } catch (error) {
+      } catch (error, stack) {
         lastError = error;
-        AppLogger.instance.warn('media-tools', 'Download failed $url: $error');
+        AppLogger.instance.warn(
+          'media-tools',
+          'Download failed $url',
+          error: error,
+          stackTrace: stack,
+        );
         if (label == 'whisper.cpp') {
           await _logWhisper('$url failed: $error');
         }
@@ -967,42 +1038,181 @@ class MediaToolManager {
     String tier, {
     void Function(MediaProgress progress)? onProgress,
   }) async {
+    final spec = whisperModelSpec(tier);
+    if (spec == null) {
+      throw StateError('不支持的 Whisper 模型：$tier');
+    }
     await modelsDirectory.create(recursive: true);
-    final fileName = 'ggml-$tier.bin';
-    final destination = File(p.join(modelsDirectory.path, fileName));
-    if (destination.existsSync() && await destination.length() > 1024 * 1024) {
+    final destination = File(p.join(modelsDirectory.path, spec.fileName));
+    final existingSize = destination.existsSync()
+        ? await destination.length()
+        : 0;
+    if (existingSize == spec.bytes) {
+      AppLogger.instance.debug(
+        'media-model',
+        'Using cached model',
+        data: {'tier': tier, 'bytes': existingSize},
+      );
       return destination.path;
     }
-    const direct = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main';
+    if (existingSize > 0) {
+      try {
+        await destination.delete();
+      } catch (_) {}
+    }
+
+    // hf-mirror is usually the only reachable endpoint in mainland networks;
+    // Hugging Face itself remains as the international fallback.
     final urls = [
-      '$direct/$fileName',
-      'https://hf-mirror.com/ggerganov/whisper.cpp/resolve/main/$fileName',
+      for (final host in ['hf-mirror.com', 'huggingface.co'])
+        'https://$host/ggerganov/whisper.cpp/resolve/main/${spec.fileName}',
     ];
-    Object? lastError;
     for (final url in urls) {
       try {
-        await _dio.download(
-          url,
-          destination.path,
-          onReceiveProgress: (received, total) {
-            if (total > 0) {
-              onProgress?.call(
-                MediaProgress(
-                  stage: 'model',
-                  message:
-                      '下载 Whisper 模型… ${(received / total * 100).toStringAsFixed(0)}%',
-                  fraction: (received / total).clamp(0, 1),
-                ),
-              );
-            }
-          },
+        await _downloadModelFile(url, destination, spec, onProgress);
+        return destination.path;
+      } catch (error, stack) {
+        AppLogger.instance.warn(
+          'media-model',
+          'Model download failed',
+          error: error,
+          stackTrace: stack,
+          data: {'url': url, 'tier': tier},
         );
-        if (await destination.length() > 1024 * 1024) return destination.path;
-      } catch (error) {
-        lastError = error;
+        if (!_isCertificateError(error)) continue;
+
+        // Some Windows networks present an incomplete or intercepted TLS
+        // chain for the Hugging Face mirrors. Retry once without certificate
+        // verification, then require the pinned SHA-256 to match.
+        AppLogger.instance.warn(
+          'media-model',
+          'TLS verification failed; retrying with checksum fallback',
+          data: {'url': url, 'tier': tier},
+        );
+        try {
+          await _downloadModelFile(
+            url,
+            destination,
+            spec,
+            onProgress,
+            dio: _insecureModelDio,
+            insecure: true,
+          );
+          return destination.path;
+        } catch (fallbackError, fallbackStack) {
+          AppLogger.instance.warn(
+            'media-model',
+            'Checksum fallback failed',
+            error: fallbackError,
+            stackTrace: fallbackStack,
+            data: {'url': url, 'tier': tier},
+          );
+        }
       }
     }
-    throw StateError('模型下载失败：$lastError');
+    final logPath = AppLogger.instance.logFilePath;
+    throw MediaModelDownloadException(
+      '模型下载失败，请检查网络或代理后重试。'
+      '${logPath == null ? '' : '\n详细日志：$logPath'}',
+    );
+  }
+
+  Future<void> _downloadModelFile(
+    String url,
+    File destination,
+    WhisperModelSpec spec,
+    void Function(MediaProgress progress)? onProgress, {
+    Dio? dio,
+    bool insecure = false,
+  }) async {
+    final client = dio ?? _dio;
+    final temp = File('${destination.path}.part');
+    if (temp.existsSync()) await temp.delete();
+    var lastLogged = -1;
+    final stopwatch = Stopwatch()..start();
+    AppLogger.instance.info(
+      'media-model',
+      'Downloading model',
+      data: {
+        'tier': spec.tier,
+        'url': url,
+        'bytes': spec.bytes,
+        'insecureTls': insecure,
+      },
+    );
+    await client.download(
+      url,
+      temp.path,
+      options: Options(receiveTimeout: const Duration(hours: 2)),
+      onReceiveProgress: (received, total) {
+        final expected = total > 0 ? total : spec.bytes;
+        final percent = expected > 0
+            ? ((received / expected) * 100).clamp(0, 100).toInt()
+            : 0;
+        if (percent == 100 || percent >= lastLogged + 25) {
+          lastLogged = percent;
+          AppLogger.instance.info(
+            'media-model',
+            'Model download progress',
+            data: {
+              'tier': spec.tier,
+              'percent': percent,
+              'received': received,
+              'expected': expected,
+            },
+          );
+        }
+        onProgress?.call(
+          MediaProgress(
+            stage: 'model',
+            message: '下载 Whisper 模型… $percent%',
+            fraction: percent / 100,
+          ),
+        );
+      },
+    );
+    onProgress?.call(
+      const MediaProgress(stage: 'model', message: '正在校验模型…', fraction: 1),
+    );
+    final length = await temp.length();
+    if (length != spec.bytes) {
+      await temp.delete();
+      throw StateError('模型大小校验失败：$length / ${spec.bytes}');
+    }
+    final digest = await sha256.bind(temp.openRead()).first;
+    if (digest.toString() != spec.sha256) {
+      await temp.delete();
+      throw StateError('模型 SHA-256 校验失败：$digest');
+    }
+    if (destination.existsSync()) await destination.delete();
+    await temp.rename(destination.path);
+    final seconds = stopwatch.elapsedMilliseconds / 1000;
+    AppLogger.instance.info(
+      'media-model',
+      'Model ready',
+      data: {
+        'tier': spec.tier,
+        'bytes': length,
+        'seconds': seconds,
+        'insecureTls': insecure,
+      },
+    );
+  }
+
+  bool _isCertificateError(Object? error) {
+    if (error == null) return false;
+    final text = error.toString();
+    if (text.contains('CERTIFICATE_VERIFY_FAILED') ||
+        text.contains('HandshakeException')) {
+      return true;
+    }
+    if (error is DioException && error.error != null) {
+      final inner = error.error!;
+      return inner is HandshakeException ||
+          inner is TlsException ||
+          inner.toString().contains('CERTIFICATE_VERIFY_FAILED');
+    }
+    return false;
   }
 
   String _label(MediaTool tool) => switch (tool) {

@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-3.2.30-12a86e">
+  <img alt="version" src="https://img.shields.io/badge/version-3.2.31-12a86e">
   <img alt="flutter" src="https://img.shields.io/badge/Flutter-3.41%2B-54c5f8?logo=flutter&logoColor=white">
   <img alt="python" src="https://img.shields.io/badge/Python-3.10%2B-3776ab?logo=python&logoColor=white">
   <img alt="cli and mcp" src="https://img.shields.io/badge/CLI%20%2F%20MCP-0.4.0-0b9d68">
@@ -340,13 +340,13 @@ flowchart LR
 
 | 组件 | 当前版本 |
 |---|---|
-| Flutter 应用 | `3.2.30+62` |
+| Flutter 应用 | `3.2.31+63` |
 | open-note-core | `0.4.0` |
 | open-note-cli | `0.4.0` |
 | open-note-mcp | `0.4.0` |
 | SQLite schema | `v3` |
 
-3.2.30 的 Windows Whisper 安装修复、3.2.29 的菜单栏红点尺寸、3.2.28 的快捷入口与菜单栏状态、3.2.27 的音视频提示词与统一摘要、3.2.26 的默认窗口尺寸、3.2.25 的音视频整理强度与日志、3.2.24 的音视频开关与专家菜单、3.2.23 的对话标题细节、3.2.22 的对话标题布局、3.2.21 的模型列表与切换、3.2.20 的欢迎页布局、模版上下文与模型状态区分、3.2.19 的 AI 服务商模板与删除规则、3.2.18 的多版本嵌入模型与自动重建、3.2.17 的本地嵌入模型下载、3.2.16 的设置布局与网络提示修复、3.2.15 的桌面体验修复、3.2.14 的图片粘贴修复、3.2.13 的界面调整与 3.2.12 的相对时间修复见
+3.2.31 的模型下载容错与诊断日志、3.2.30 的 Windows Whisper 安装修复、3.2.29 的菜单栏红点尺寸、3.2.28 的快捷入口与菜单栏状态、3.2.27 的音视频提示词与统一摘要、3.2.26 的默认窗口尺寸、3.2.25 的音视频整理强度与日志、3.2.24 的音视频开关与专家菜单、3.2.23 的对话标题细节、3.2.22 的对话标题布局、3.2.21 的模型列表与切换、3.2.20 的欢迎页布局、模版上下文与模型状态区分、3.2.19 的 AI 服务商模板与删除规则、3.2.18 的多版本嵌入模型与自动重建、3.2.17 的本地嵌入模型下载、3.2.16 的设置布局与网络提示修复、3.2.15 的桌面体验修复、3.2.14 的图片粘贴修复、3.2.13 的界面调整与 3.2.12 的相对时间修复见
 [CHANGELOG.md](CHANGELOG.md)。Python 包从
 0.3.2 升级到 0.4.0 的修复、兼容性变化和验证记录见 [packages/CHANGELOG.md](packages/CHANGELOG.md)。
 

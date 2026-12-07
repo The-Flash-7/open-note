@@ -8,6 +8,7 @@ import 'package:dio/dio.dart';
 
 import '../core/cancellation.dart';
 import '../core/json.dart';
+import '../core/network_logging.dart';
 import '../domain/ai_provider.dart';
 import 'models.dart';
 import 'provider.dart';
@@ -31,7 +32,7 @@ class AnthropicProvider extends AiProvider {
       },
       validateStatus: (_) => true,
     ),
-  );
+  )..interceptors.add(appNetworkLogger('ai-anthropic'));
 
   @override
   Stream<AiStreamEvent> stream(
@@ -253,7 +254,7 @@ class AnthropicProvider extends AiProvider {
         },
         validateStatus: (_) => true,
       ),
-    );
+    )..interceptors.add(appNetworkLogger('ai-anthropic-models'));
     AiProviderException? lastError;
     try {
       for (final url in config.modelsUrls) {

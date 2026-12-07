@@ -18,7 +18,9 @@ import '../../app/app_services.dart';
 import '../../app/app_state.dart';
 import '../../app/update_controller.dart';
 import '../../core/app_info.dart';
+import '../../core/diagnostics.dart';
 import '../../core/export_location.dart';
+import '../../core/logger.dart';
 import '../../core/platform_info.dart';
 import '../../domain/ai_provider.dart';
 import '../../domain/media_format_mode.dart';
@@ -1586,6 +1588,8 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         const SizedBox(height: 12),
         _AboutUpdateCard(updates: AppScope.servicesOf(context).updates),
+        const SizedBox(height: 12),
+        const _DiagnosticsCard(),
       ],
     );
   }
@@ -2388,6 +2392,158 @@ class _AboutUpdateCard extends StatelessWidget {
     final received = (updates.receivedBytes / 1024 / 1024).toStringAsFixed(1);
     final total = (updates.totalBytes / 1024 / 1024).toStringAsFixed(1);
     return '下载中 $percent% · $received / $total MB$speed';
+  }
+}
+
+class _DiagnosticsCard extends StatefulWidget {
+  const _DiagnosticsCard();
+
+  @override
+  State<_DiagnosticsCard> createState() => _DiagnosticsCardState();
+}
+
+class _DiagnosticsCardState extends State<_DiagnosticsCard> {
+  bool _exporting = false;
+
+  Future<void> _openFolder() async {
+    final directory = AppLogger.instance.logDirectory;
+    if (directory == null) {
+      AppToast.show(context, '日志目录尚未初始化', type: AppToastType.warning);
+      return;
+    }
+    final opened = await AppScope.servicesOf(
+      context,
+    ).system.openPath(directory.path);
+    if (!opened && mounted) {
+      AppToast.show(context, '无法打开日志文件夹', type: AppToastType.warning);
+    }
+  }
+
+  Future<void> _export() async {
+    if (_exporting) return;
+    final services = AppScope.servicesOf(context);
+    setState(() => _exporting = true);
+    try {
+      final file = await DiagnosticsExporter.exportLog();
+      if (!mounted) return;
+      await services.system.revealPath(file.path);
+      if (!mounted) return;
+      AppToast.show(
+        context,
+        '诊断日志已导出：${file.path}',
+        type: AppToastType.success,
+      );
+    } catch (error) {
+      if (mounted) {
+        AppToast.show(context, '导出诊断日志失败：$error', type: AppToastType.warning);
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  Widget _action({
+    required Widget icon,
+    required String label,
+    required VoidCallback? onPressed,
+  }) {
+    return OutlinedButton.icon(
+      onPressed: onPressed,
+      icon: icon,
+      label: Text(label),
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        visualDensity: VisualDensity.compact,
+        foregroundColor: context.palette.textSecondary,
+        side: BorderSide(color: context.palette.border),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final logPath = AppLogger.instance.logFilePath;
+    return _SettingsCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: palette.brandSoft,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(
+                  Icons.receipt_long_rounded,
+                  size: 19,
+                  color: palette.brandStrong,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('诊断日志', style: Theme.of(context).textTheme.titleSmall),
+                    Text(
+                      '跨平台错误记录 · 自动脱敏',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: palette.textTertiary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            '遇到崩溃、模型下载或转录失败时，导出日志并附在反馈里。'
+            'API Key、Token 和带密码的代理地址会自动隐藏。',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: palette.textSecondary,
+              height: 1.6,
+            ),
+          ),
+          if (logPath != null) ...[
+            const SizedBox(height: 10),
+            SelectableText(
+              '当前日志：$logPath',
+              style: Theme.of(
+                context,
+              ).textTheme.labelSmall?.copyWith(color: palette.textTertiary),
+            ),
+          ],
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _action(
+                icon: const Icon(Icons.folder_open_rounded, size: 15),
+                label: '打开日志文件夹',
+                onPressed: _openFolder,
+              ),
+              _action(
+                icon: _exporting
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.ios_share_rounded, size: 15),
+                label: _exporting ? '正在导出…' : '导出诊断日志',
+                onPressed: _exporting ? null : _export,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 }
 

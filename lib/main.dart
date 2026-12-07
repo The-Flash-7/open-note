@@ -5,15 +5,19 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'app/app.dart';
 import 'app/app_services.dart';
+import 'core/app_info.dart';
 import 'core/logger.dart';
 import 'core/platform_info.dart';
 import 'core/window_size.dart';
@@ -28,7 +32,85 @@ import 'ui/tray/quick_capture_dialog.dart';
 import 'ui/tray/tray_panel_app.dart';
 
 Future<void> main(List<String> args) async {
-  WidgetsFlutterBinding.ensureInitialized();
+  await runZonedGuarded<Future<void>>(
+    () async {
+      WidgetsFlutterBinding.ensureInitialized();
+      await _initializeDiagnostics();
+
+      FlutterError.onError = (details) {
+        AppLogger.instance.error(
+          'flutter',
+          details.exceptionAsString(),
+          error: details.exception,
+          stackTrace: details.stack,
+        );
+        FlutterError.presentError(details);
+      };
+      ui.PlatformDispatcher.instance.onError = (error, stack) {
+        AppLogger.instance.error(
+          'uncaught',
+          'Unhandled platform error',
+          error: error,
+          stackTrace: stack,
+        );
+        unawaited(AppLogger.instance.flush());
+        return true;
+      };
+
+      await _bootstrap(args);
+    },
+    (error, stack) {
+      AppLogger.instance.error(
+        'uncaught',
+        'Unhandled zone error',
+        error: error,
+        stackTrace: stack,
+      );
+      unawaited(AppLogger.instance.flush());
+    },
+  );
+}
+
+Future<void> _initializeDiagnostics() async {
+  try {
+    final support = await getApplicationSupportDirectory();
+    final logDirectory = Directory(p.join(support.path, 'logs'));
+    final file = await AppLogger.instance.attachFile(logDirectory);
+    AppLogger.instance.info(
+      'app',
+      'OpenNote ${AppInfo.version}+${AppInfo.build} starting',
+      data: {
+        'os': Platform.operatingSystem,
+        'osVersion': Platform.operatingSystemVersion,
+        'dart': Platform.version,
+        'locale': Platform.localeName,
+        'debug': kDebugMode,
+        'executable': Platform.resolvedExecutable,
+        'supportDirectory': support.path,
+        'logFile': file.path,
+        'proxyConfigured': [
+          for (final key in [
+            'HTTP_PROXY',
+            'HTTPS_PROXY',
+            'ALL_PROXY',
+            'NO_PROXY',
+          ])
+            if (Platform.environment[key]?.isNotEmpty ?? false) key,
+        ],
+      },
+    );
+  } catch (error, stack) {
+    // The app must start even when the support directory is read-only.
+    AppLogger.instance.warn(
+      'bootstrap',
+      'File logging could not be initialised',
+      error: error,
+      stackTrace: stack,
+    );
+  }
+}
+
+Future<void> _bootstrap(List<String> args) async {
   final platform = PlatformInfo.detect();
 
   if (platform.isDesktop) {
@@ -36,6 +118,7 @@ Future<void> main(List<String> args) async {
     if (panelArguments != null) {
       final controller = await WindowController.fromCurrentEngine();
       await runTrayPanelApp(controller, panelArguments);
+      await AppLogger.instance.flush();
       return;
     }
   }
@@ -56,6 +139,7 @@ Future<void> main(List<String> args) async {
     }
     if (!guardFailed && instance == null) {
       // Another instance received the activation message.
+      await AppLogger.instance.flush();
       exit(0);
     }
   }
@@ -212,6 +296,7 @@ Future<void> main(List<String> args) async {
         }
         await trayService.dispose();
         await instance?.dispose();
+        await AppLogger.instance.flush();
         exit(0);
       },
     );
@@ -237,6 +322,7 @@ Future<void> main(List<String> args) async {
   } else {
     ProcessSignal.sigint.watch().listen((_) async {
       await services.dispose();
+      await AppLogger.instance.flush();
       exit(0);
     });
   }
@@ -406,6 +492,13 @@ class _BootstrapErrorApp extends StatelessWidget {
                     '$error',
                     style: const TextStyle(fontSize: 13),
                   ),
+                  if (AppLogger.instance.logFilePath != null) ...[
+                    const SizedBox(height: 8),
+                    SelectableText(
+                      '日志：${AppLogger.instance.logFilePath}',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   Expanded(
                     child: SingleChildScrollView(

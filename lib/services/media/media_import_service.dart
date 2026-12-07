@@ -172,6 +172,19 @@ class MediaImportService {
     final languageCode = normalizeTranscriptionLanguage(
       language ?? settings().transcriptionLanguage,
     );
+    final runId = DateTime.now().microsecondsSinceEpoch.toString();
+    AppLogger.instance.info(
+      'media',
+      'URL import started',
+      data: {
+        'runId': runId,
+        'mode': formatMode,
+        'model': modelTier,
+        'timestamps': timestamps,
+        'language': languageCode,
+        'url': _safeUrl(url),
+      },
+    );
     await tools.ensureAll(onProgress: onProgress);
     final ytDlp = tools.tools[MediaTool.ytDlp]?.path;
     final ffmpeg = tools.tools[MediaTool.ffmpeg]?.path;
@@ -184,6 +197,16 @@ class MediaImportService {
     }
 
     final probe = await this.probe(url);
+    AppLogger.instance.info(
+      'media',
+      'Probe finished',
+      data: {
+        'runId': runId,
+        'titleLength': probe.title.length,
+        'durationMs': probe.duration?.inMilliseconds,
+        'extractor': probe.extractor,
+      },
+    );
     final work = await _workDirectory();
     onProgress?.call(
       const MediaProgress(stage: 'download', message: '正在下载音频…', fraction: 0),
@@ -223,6 +246,11 @@ class MediaImportService {
 
     final source = _findMediaFile(work);
     if (source == null) throw StateError('下载完成但没有找到媒体文件');
+    AppLogger.instance.info(
+      'media',
+      'Media downloaded',
+      data: {'runId': runId, 'bytes': source.lengthSync()},
+    );
 
     final wav = File(p.join(work.path, 'audio.wav'));
     onProgress?.call(
@@ -240,10 +268,20 @@ class MediaImportService {
       'pcm_s16le',
       wav.path,
     ], cancellationToken: cancellationToken);
+    AppLogger.instance.info(
+      'media',
+      'Audio extracted',
+      data: {'runId': runId, 'wavBytes': wav.lengthSync()},
+    );
 
     final modelPath = await tools.downloadModel(
       modelTier,
       onProgress: onProgress,
+    );
+    AppLogger.instance.info(
+      'media',
+      'Whisper model ready',
+      data: {'runId': runId, 'tier': modelTier, 'path': modelPath},
     );
     final transcript = await _transcribe(
       whisper: whisper,
@@ -253,6 +291,16 @@ class MediaImportService {
       language: languageCode,
       cancellationToken: cancellationToken,
       onProgress: onProgress,
+    );
+    AppLogger.instance.info(
+      'media',
+      'Transcription finished',
+      data: {
+        'runId': runId,
+        'segments': transcript.segments.length,
+        'chars': transcript.text.length,
+        'durationMs': transcript.durationMs,
+      },
     );
 
     final formatted = await _format(
@@ -265,6 +313,11 @@ class MediaImportService {
       language: languageCode,
       cancellationToken: cancellationToken,
     );
+    AppLogger.instance.info(
+      'media',
+      'Note formatted',
+      data: {'runId': runId, 'mode': formatMode, 'chars': formatted.length},
+    );
 
     final note = await noteService.create(
       title: titleOverride ?? probe.title,
@@ -272,6 +325,15 @@ class MediaImportService {
       sourceType: NoteSourceType.video,
       sourceUrl: url,
       sourceTitle: probe.uploader ?? probe.extractor,
+    );
+    AppLogger.instance.info(
+      'media',
+      'Note created',
+      data: {
+        'runId': runId,
+        'noteId': note.id,
+        'titleLength': note.title.length,
+      },
     );
 
     // Attach the source audio and the raw transcript for traceability.
@@ -333,14 +395,30 @@ class MediaImportService {
     final languageCode = normalizeTranscriptionLanguage(
       language ?? settings().transcriptionLanguage,
     );
+    final runId = DateTime.now().microsecondsSinceEpoch.toString();
+    final source = File(path);
+    final exists = source.existsSync();
+    AppLogger.instance.info(
+      'media',
+      'Local import started',
+      data: {
+        'runId': runId,
+        'mode': formatMode,
+        'model': modelTier,
+        'timestamps': timestamps,
+        'language': languageCode,
+        'sourceType': sourceType.name,
+        'sourceName': p.basename(path),
+        'sourceBytes': exists ? source.lengthSync() : null,
+      },
+    );
     await tools.ensureAll(onProgress: onProgress);
     final ffmpeg = tools.tools[MediaTool.ffmpeg]?.path;
     final whisper = tools.tools[MediaTool.whisper]?.path;
     if (ffmpeg == null || whisper == null) {
       throw StateError('缺少 FFmpeg 或 whisper.cpp');
     }
-    final source = File(path);
-    if (!source.existsSync()) throw StateError('文件不存在');
+    if (!exists) throw StateError('文件不存在');
     final work = await _workDirectory();
     final copied = await source.copy(p.join(work.path, p.basename(path)));
     final wav = File(p.join(work.path, 'audio.wav'));
@@ -359,9 +437,19 @@ class MediaImportService {
       'pcm_s16le',
       wav.path,
     ], cancellationToken: cancellationToken);
+    AppLogger.instance.info(
+      'media',
+      'Audio extracted',
+      data: {'runId': runId, 'wavBytes': wav.lengthSync()},
+    );
     final modelPath = await tools.downloadModel(
       modelTier,
       onProgress: onProgress,
+    );
+    AppLogger.instance.info(
+      'media',
+      'Whisper model ready',
+      data: {'runId': runId, 'tier': modelTier, 'path': modelPath},
     );
     final transcript = await _transcribe(
       whisper: whisper,
@@ -371,6 +459,16 @@ class MediaImportService {
       language: languageCode,
       cancellationToken: cancellationToken,
       onProgress: onProgress,
+    );
+    AppLogger.instance.info(
+      'media',
+      'Transcription finished',
+      data: {
+        'runId': runId,
+        'segments': transcript.segments.length,
+        'chars': transcript.text.length,
+        'durationMs': transcript.durationMs,
+      },
     );
     final title = titleOverride ?? p.basenameWithoutExtension(path);
     final formatted = await _format(
@@ -386,11 +484,25 @@ class MediaImportService {
       language: languageCode,
       cancellationToken: cancellationToken,
     );
+    AppLogger.instance.info(
+      'media',
+      'Note formatted',
+      data: {'runId': runId, 'mode': formatMode, 'chars': formatted.length},
+    );
     final note = await noteService.create(
       title: title,
       content: formatted,
       sourceType: sourceType,
       sourceTitle: sourceLabel ?? '本地文件',
+    );
+    AppLogger.instance.info(
+      'media',
+      'Note created',
+      data: {
+        'runId': runId,
+        'noteId': note.id,
+        'titleLength': note.title.length,
+      },
     );
     try {
       await attachmentStore.saveFile(
@@ -434,6 +546,12 @@ class MediaImportService {
       transcript: transcript,
       audioPath: copied.path,
     );
+  }
+
+  String _safeUrl(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return '<invalid-url>';
+    return uri.replace(query: '', fragment: '').toString();
   }
 
   List<String> _cookieArgs() {
@@ -482,6 +600,11 @@ class MediaImportService {
       workingDirectory: p.dirname(executable),
       environment: env,
     );
+    AppLogger.instance.debug(
+      'media-process',
+      'Started ${p.basename(executable)}',
+      data: {'argCount': args.length},
+    );
     _activeProcess = process;
     final stdout = StringBuffer();
     final stderr = StringBuffer();
@@ -502,8 +625,17 @@ class MediaImportService {
     cancellationToken?.throwIfCancelled();
     if (code != 0) {
       final tail = stderr.toString().trim();
+      AppLogger.instance.warn(
+        'media-process',
+        '${p.basename(executable)} exited with $code',
+        data: {'stderr': TextTools.truncate(tail, 2000)},
+      );
       throw StateError('命令执行失败（$code）：${TextTools.truncate(tail, 800)}');
     }
+    AppLogger.instance.debug(
+      'media-process',
+      'Finished ${p.basename(executable)}',
+    );
   }
 
   Future<Transcript> _transcribe({
@@ -543,6 +675,15 @@ class MediaImportService {
         actualArgs,
         workingDirectory: p.dirname(whisper),
         environment: env,
+      );
+      AppLogger.instance.info(
+        'media',
+        'Whisper process started',
+        data: {
+          'model': p.basename(model.path),
+          'language': language,
+          'noGpu': noGpu,
+        },
       );
       _activeProcess = process;
       final stderr = StringBuffer();
@@ -584,10 +725,23 @@ class MediaImportService {
       _activeProcess = null;
       cancellationToken?.throwIfCancelled();
       if (code != 0) {
+        AppLogger.instance.warn(
+          'media',
+          'Whisper exited with $code',
+          data: {
+            'noGpu': noGpu,
+            'stderr': TextTools.truncate(stderr.toString(), 2000),
+          },
+        );
         throw StateError(
           'whisper.cpp 退出码 $code：${TextTools.truncate(stderr.toString(), 600)}',
         );
       }
+      AppLogger.instance.info(
+        'media',
+        'Whisper process finished',
+        data: {'noGpu': noGpu},
+      );
       return code;
     }
 
@@ -595,6 +749,11 @@ class MediaImportService {
       await runOnce(noGpu: !settings().mediaGpu);
     } catch (error) {
       if (settings().mediaGpu) {
+        AppLogger.instance.warn(
+          'media',
+          'GPU transcription failed; falling back to CPU',
+          error: error,
+        );
         onProgress?.call(
           const MediaProgress(
             stage: 'transcribe',

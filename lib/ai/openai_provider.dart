@@ -8,6 +8,7 @@ import 'package:dio/dio.dart';
 
 import '../core/cancellation.dart';
 import '../core/json.dart';
+import '../core/network_logging.dart';
 import '../domain/ai_provider.dart';
 import 'models.dart';
 import 'provider.dart';
@@ -33,7 +34,7 @@ class OpenAiCompatibleProvider extends AiProvider {
         headers: headers,
         validateStatus: (_) => true,
       ),
-    );
+    )..interceptors.add(appNetworkLogger('ai-openai'));
   }
 
   @override

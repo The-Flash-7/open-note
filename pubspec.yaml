@@ -1,7 +1,7 @@
 name: open_note
 description: "OpenNote — 智能笔记 Agent Harness。"
 publish_to: 'none'
-version: 3.2.30+62
+version: 3.2.31+63
 
 environment:
   sdk: ^3.11.5

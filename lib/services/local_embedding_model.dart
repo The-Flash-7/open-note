@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import '../core/logger.dart';
+import '../core/network_logging.dart';
 import 'embedding_model_files.dart';
 
 enum LocalEmbeddingModelState { absent, downloading, ready, error }
@@ -40,12 +41,12 @@ class LocalEmbeddingModel extends ChangeNotifier {
        _onVariantSelected = onVariantSelected,
        _dio =
            dio ??
-           Dio(
+           (Dio(
              BaseOptions(
                connectTimeout: const Duration(seconds: 20),
                receiveTimeout: const Duration(minutes: 2),
              ),
-           ) {
+           )..interceptors.add(appNetworkLogger('embedding-model'))) {
     final installed = this.files.installedVariant;
     _selectedVariant =
         this.files.byId(preferredVariantId) ??
@@ -282,12 +283,17 @@ class LocalEmbeddingModel extends ChangeNotifier {
       if (cancel.isCancelled) {
         throw const LocalEmbeddingModelException('下载已取消');
       }
+      final url =
+          '$base/${EmbeddingModelFiles.repo}/resolve/'
+          '${EmbeddingModelFiles.revision}/${spec.remotePath}';
       try {
         await target.parent.create(recursive: true);
         if (await temp.exists()) await temp.delete();
-        final url =
-            '$base/${EmbeddingModelFiles.repo}/resolve/'
-            '${EmbeddingModelFiles.revision}/${spec.remotePath}';
+        AppLogger.instance.info(
+          'embedding-model',
+          'Downloading ${spec.localRelativePath}',
+          data: {'url': url, 'bytes': spec.bytes},
+        );
         final response = await _dio.download(
           url,
           temp.path,
@@ -309,9 +315,21 @@ class LocalEmbeddingModel extends ChangeNotifier {
         }
         if (await target.exists()) await target.delete();
         await temp.rename(target.path);
+        AppLogger.instance.info(
+          'embedding-model',
+          'Ready ${spec.localRelativePath}',
+          data: {'bytes': spec.bytes},
+        );
         return;
-      } catch (error) {
+      } catch (error, stack) {
         if (error is DioException && CancelToken.isCancel(error)) rethrow;
+        AppLogger.instance.warn(
+          'embedding-model',
+          'Download attempt failed',
+          error: error,
+          stackTrace: stack,
+          data: {'url': url},
+        );
         try {
           if (await temp.exists()) await temp.delete();
         } catch (_) {}

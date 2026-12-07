@@ -15,6 +15,7 @@ import 'package:path/path.dart' as p;
 import '../../app/app_scope.dart';
 import '../../app/app_state.dart';
 import '../../core/cancellation.dart';
+import '../../core/logger.dart';
 import '../../domain/media_format_mode.dart';
 import '../../domain/transcription_language.dart';
 import '../../services/media/media_import_service.dart';
@@ -208,7 +209,13 @@ class _MediaImportDialogState extends State<MediaImportDialog> {
         },
       );
       await _refreshTools();
-    } catch (error) {
+    } catch (error, stack) {
+      AppLogger.instance.error(
+        'media-import',
+        'Tool installation failed',
+        error: error,
+        stackTrace: stack,
+      );
       if (mounted) setState(() => _error = '工具安装失败：$error');
     } finally {
       if (mounted) {
@@ -259,7 +266,19 @@ class _MediaImportDialogState extends State<MediaImportDialog> {
         _processing = false;
         _step = 3;
       });
-    } catch (error) {
+    } catch (error, stack) {
+      AppLogger.instance.error(
+        'media-import',
+        'Import failed',
+        error: error,
+        stackTrace: stack,
+        data: {
+          'source': _localPath != null ? 'file' : 'url',
+          'model': _modelTier,
+          'mode': _formatMode,
+          'canceled': _cancel.isCancelled,
+        },
+      );
       if (!mounted) return;
       setState(() {
         _error = _cancel.isCancelled ? '已取消' : '$error';
