@@ -41,8 +41,10 @@ RestartApplications=no
 LicenseFile="{#LicensePath}"
 #endif
 
+; The Chocolatey Inno Setup package does not ship this language file, so it is
+; vendored from the official Inno Setup source tree.
 [Languages]
-Name: "chinesesimp"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+Name: "chinesesimp"; MessagesFile: "ChineseSimplified.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
