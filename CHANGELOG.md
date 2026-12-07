@@ -7,6 +7,15 @@
 
 变更类型：新增（新功能）、变更（对现有功能的更改）、弃用（即将移除的功能）、移除（已移除的功能）、修复（任何 bug 修复）、安全（漏洞修复或安全改进）
 
+## 3.2.30 — Windows Whisper 安装修复
+
+### 音视频导入
+
+- **修复 Windows 上 whisper.cpp 自动安装失败。** whisper.cpp 的稳定版 Release 当前不附带二进制资产；Windows 安装现在会继续扫描最近的 nightly Release，选择带 `whisper-cli` 的 `win-x64` 压缩包。
+- **补齐 Whisper 运行库。** Windows 压缩包的 `Release/` 目录里同时包含 `whisper.dll` 和 `ggml` 运行库；安装时会一并复制，避免只复制 exe 后无法启动。
+- **增加安装日志。** Windows 的 whisper 安装过程写入 `%APPDATA%\net.zsdn\OpenNote\media_tools\whisper-install.log`，记录 winget 结果、Release 选择和下载/解压状态。
+- **不影响 FFmpeg / yt-dlp。** 两者继续使用原有安装路径；macOS 的 Homebrew 安装逻辑保持不变。
+
 ## 3.2.29 — 菜单栏红点尺寸
 
 ### 菜单栏

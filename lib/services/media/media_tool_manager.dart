@@ -340,13 +340,21 @@ class MediaToolManager {
     }
     if (Platform.isWindows) {
       final winget = await _which('winget');
-      if (winget == null) return false;
+      if (winget == null) {
+        if (tool == MediaTool.whisper) {
+          await _logWhisper('winget not found; falling back to GitHub release');
+        }
+        return false;
+      }
       final package = switch (tool) {
         MediaTool.ffmpeg => 'Gyan.FFmpeg',
         MediaTool.ytDlp => 'yt-dlp.yt-dlp',
         MediaTool.whisper => 'ggerganov.whisper.cpp',
       };
-      return _runInstaller(
+      if (tool == MediaTool.whisper) {
+        await _logWhisper('trying winget install $package');
+      }
+      final installed = await _runInstaller(
         winget,
         [
           'install',
@@ -359,6 +367,10 @@ class MediaToolManager {
         onProgress,
         'winget install $package',
       );
+      if (tool == MediaTool.whisper) {
+        await _logWhisper('winget result: $installed');
+      }
+      return installed;
     }
     if (Platform.isLinux) {
       // Avoid sudo prompts from a GUI app; try a user-local package only when
@@ -459,21 +471,73 @@ class MediaToolManager {
   Future<bool> _downloadWhisper(
     void Function(MediaProgress progress)? onProgress,
   ) async {
-    final api = await _getJson(
+    final latest = await _getJson(
       'https://api.github.com/repos/ggml-org/whisper.cpp/releases/latest',
       allowMirror: true,
     );
-    if (api == null) return false;
-    final assets = (api['assets'] as List? ?? const [])
+    await _logWhisper('latest tag: ${latest?['tag_name'] ?? 'unavailable'}');
+    if (latest != null) {
+      try {
+        if (await _installWhisperRelease(latest, onProgress)) return true;
+      } catch (error) {
+        if (!Platform.isWindows) rethrow;
+        await _logWhisper('latest release failed: $error');
+      }
+    }
+    if (!Platform.isWindows) return false;
+
+    // whisper.cpp's stable releases currently publish no assets. Windows
+    // binaries live in the nightly b* releases, so scan recent releases for
+    // the first one with a suitable win-x64 asset instead of giving up.
+    await _logWhisper('stable release has no usable asset; scanning releases');
+    final releases = await _getJsonList(
+      'https://api.github.com/repos/ggml-org/whisper.cpp/releases?per_page=20',
+      allowMirror: true,
+    );
+    if (releases == null) {
+      await _logWhisper('could not read release list');
+      return false;
+    }
+    final latestTag = latest?['tag_name']?.toString();
+    for (final release in releases) {
+      final tag = release['tag_name']?.toString() ?? '';
+      if (tag == latestTag || release['draft'] == true) continue;
+      try {
+        if (await _installWhisperRelease(release, onProgress)) return true;
+      } catch (error) {
+        await _logWhisper('release $tag failed: $error');
+      }
+    }
+    await _logWhisper('no release provided a usable Windows whisper-cli');
+    return false;
+  }
+
+  Future<bool> _installWhisperRelease(
+    Map<String, dynamic> release,
+    void Function(MediaProgress progress)? onProgress,
+  ) async {
+    final tag = release['tag_name']?.toString() ?? 'unknown';
+    final assets = (release['assets'] as List? ?? const [])
         .whereType<Map>()
         .map((e) => e.map((k, v) => MapEntry(k.toString(), v)))
         .toList();
+    if (assets.isEmpty) {
+      await _logWhisper('$tag: no release assets');
+      return false;
+    }
     final names = assets.map((a) => a['name']?.toString() ?? '').toList();
     final selected = _pickWhisperAsset(names);
-    if (selected == null) return false;
+    if (selected == null) {
+      await _logWhisper('$tag: no matching asset in $names');
+      return false;
+    }
     final asset = assets.firstWhere((a) => a['name'] == selected);
     final url = asset['browser_download_url']?.toString();
-    if (url == null) return false;
+    if (url == null) {
+      await _logWhisper('$tag: asset $selected has no download URL');
+      return false;
+    }
+    await _logWhisper('$tag: downloading $selected');
 
     final temp = File(p.join(toolsDirectory.path, 'whisper_download.tmp'));
     await _download(
@@ -494,13 +558,53 @@ class MediaToolManager {
       await _extractArchive(archive, destination);
     }
     if (temp.existsSync()) await temp.delete();
-    final binary = _findFile(destination, ['whisper-cli', 'main']);
-    if (binary == null) return false;
+    final binary =
+        _findFile(destination, ['whisper-cli']) ??
+        _findFile(destination, ['main']);
+    if (binary == null) {
+      await _logWhisper('$tag: archive contains no whisper-cli/main');
+      return false;
+    }
     final target = File(_managedPath(MediaTool.whisper)!);
     await target.parent.create(recursive: true);
-    if (binary.path != target.path) await binary.copy(target.path);
+    if (Platform.isWindows) {
+      // The Windows zip keeps whisper-cli.exe next to whisper.dll and the
+      // ggml runtime DLLs in a Release/ folder. Copy the whole runtime folder,
+      // otherwise the exe is present but cannot load its DLLs.
+      await _copyWhisperRuntime(binary.parent, target.parent);
+    } else if (binary.path != target.path) {
+      await binary.copy(target.path);
+    }
     await _makeExecutable(target);
+    await _logWhisper('$tag: installed ${target.path}');
     return true;
+  }
+
+  Future<void> _copyWhisperRuntime(Directory source, Directory target) async {
+    await target.create(recursive: true);
+    for (final entity in source.listSync()) {
+      if (entity is! File) continue;
+      final destination = File(p.join(target.path, p.basename(entity.path)));
+      if (p.equals(entity.path, destination.path)) continue;
+      await entity.copy(destination.path);
+    }
+  }
+
+  File get _whisperLogFile =>
+      File(p.join(toolsDirectory.path, 'whisper-install.log'));
+
+  Future<void> _logWhisper(String message) async {
+    if (!Platform.isWindows) return;
+    try {
+      await toolsDirectory.create(recursive: true);
+      await _whisperLogFile.writeAsString(
+        '${DateTime.now().toIso8601String()} $message\n',
+        mode: FileMode.append,
+        flush: true,
+      );
+    } catch (_) {
+      // Diagnostics must never break the install path.
+    }
   }
 
   String _ffmpegSuffix() {
@@ -619,6 +723,25 @@ class MediaToolManager {
       return ['https://gh-proxy.com/$directUrl', directUrl];
     }
     return [directUrl];
+  }
+
+  Future<List<Map<String, dynamic>>?> _getJsonList(
+    String url, {
+    bool allowMirror = false,
+  }) async {
+    for (final candidate in allowMirror ? _mirrors(url) : [url]) {
+      try {
+        final response = await _dio.get<Object?>(candidate);
+        final data = response.data;
+        if (data is List) {
+          return data
+              .whereType<Map>()
+              .map((e) => e.map((k, v) => MapEntry(k.toString(), v)))
+              .toList();
+        }
+      } catch (_) {}
+    }
+    return null;
   }
 
   Future<Map<String, dynamic>?> _getJson(
