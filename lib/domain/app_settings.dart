@@ -40,7 +40,7 @@ class AppSettings {
     this.reduceMotion = false,
     this.customInstructions,
     this.mediaModel = 'base',
-    this.mediaFormatMode = 'balanced',
+    this.mediaFormatMode = MediaFormatModes.smart,
     this.mediaTimestamps = false,
     this.mediaGpu = true,
     this.transcriptionLanguage = 'zh',

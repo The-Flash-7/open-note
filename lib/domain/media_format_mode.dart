@@ -25,6 +25,6 @@ abstract final class MediaFormatModes {
     // The old name for the strongest level. Mapping it to `smart` keeps the
     // setting meaningful instead of silently falling back to 平衡.
     'faithful' => smart,
-    _ => balanced,
+    _ => smart,
   };
 }

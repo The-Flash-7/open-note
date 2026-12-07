@@ -161,7 +161,7 @@ class MediaImportService {
   Future<MediaImportResult> importUrl(
     String url, {
     String? titleOverride,
-    String formatMode = 'balanced',
+    String formatMode = MediaFormatModes.smart,
     String modelTier = 'base',
     bool timestamps = true,
     String? language,
@@ -321,7 +321,7 @@ class MediaImportService {
   Future<MediaImportResult> importFile(
     String path, {
     String? titleOverride,
-    String formatMode = 'balanced',
+    String formatMode = MediaFormatModes.smart,
     String modelTier = 'base',
     bool timestamps = true,
     NoteSourceType sourceType = NoteSourceType.video,
@@ -885,7 +885,7 @@ class MediaImportService {
     NoteSourceType sourceType = NoteSourceType.audio,
     String? tempTranscriptPath,
     Duration? duration,
-    String formatMode = 'balanced',
+    String formatMode = MediaFormatModes.smart,
   }) async {
     final transcript = Transcript(
       segments: const [],

@@ -70,8 +70,8 @@ void main() {
   });
 
   group('media format mode', () {
-    test('defaults to balanced and migrates the old faithful name', () {
-      expect(const AppSettings().mediaFormatMode, 'balanced');
+    test('defaults to smart and migrates the old faithful name', () {
+      expect(const AppSettings().mediaFormatMode, 'smart');
       expect(
         AppSettings.fromJson(const {
           'mediaFormatMode': 'faithful',
@@ -88,7 +88,7 @@ void main() {
         AppSettings.fromJson(const {
           'mediaFormatMode': 'garbage',
         }).mediaFormatMode,
-        'balanced',
+        'smart',
       );
     });
   });
