@@ -33,6 +33,11 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Install native toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build
+
       - name: Flutter dependencies
         run: flutter pub get
 
