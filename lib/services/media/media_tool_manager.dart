@@ -549,13 +549,18 @@ class MediaToolManager {
   }
 
   Future<List<String>?> _getWhisperReleaseTags() async {
-    final xml = await _getText(
-      'https://github.com/ggml-org/whisper.cpp/releases.atom',
-      allowMirror: true,
-    );
-    if (xml == null) return null;
-    final tags = parseWhisperReleaseTags(xml);
-    return tags.isEmpty ? null : tags;
+    const url = 'https://github.com/ggml-org/whisper.cpp/releases.atom';
+    for (final candidate in _mirrors(url)) {
+      final xml = await _getText(candidate);
+      if (xml == null) continue;
+      final tags = parseWhisperReleaseTags(xml);
+      if (tags.isNotEmpty) {
+        await _logWhisper('release feed via $candidate');
+        return tags;
+      }
+      await _logWhisper('GET $candidate returned no release tags');
+    }
+    return null;
   }
 
   Future<bool> _installWhisperTag(
@@ -578,6 +583,7 @@ class MediaToolManager {
           onProgress,
           label: 'whisper.cpp',
           allowMirror: true,
+          validate: _looksLikeZip,
         );
         if (await _installWhisperArchive(temp, tag)) return true;
       } catch (error) {
@@ -698,6 +704,20 @@ class MediaToolManager {
     return true;
   }
 
+  Future<bool> _looksLikeZip(File file) async {
+    try {
+      final handle = await file.open();
+      try {
+        final header = await handle.read(4);
+        return header.length == 4 && header[0] == 0x50 && header[1] == 0x4B;
+      } finally {
+        await handle.close();
+      }
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> _copyWhisperRuntime(Directory source, Directory target) async {
     await target.create(recursive: true);
     for (final entity in source.listSync()) {
@@ -796,10 +816,12 @@ class MediaToolManager {
     void Function(MediaProgress progress)? onProgress, {
     required String label,
     bool allowMirror = false,
+    Future<bool> Function(File file)? validate,
   }) async {
     final urls = allowMirror ? _mirrors(directUrl) : [directUrl];
     Object? lastError;
     for (final url in urls) {
+      final stopwatch = Stopwatch()..start();
       try {
         await destination.parent.create(recursive: true);
         final temp = File('${destination.path}.part');
@@ -820,13 +842,29 @@ class MediaToolManager {
           },
         );
         if (temp.existsSync()) {
+          if (validate != null && !await validate(temp)) {
+            await temp.delete();
+            throw StateError('$label 下载内容无效');
+          }
           if (destination.existsSync()) await destination.delete();
           await temp.rename(destination.path);
+        }
+        if (label == 'whisper.cpp' && destination.existsSync()) {
+          final seconds = stopwatch.elapsedMilliseconds / 1000;
+          final bytes = await destination.length();
+          final speed = seconds > 0 ? bytes / seconds / 1024 / 1024 : 0;
+          await _logWhisper(
+            'downloaded from $url in ${seconds.toStringAsFixed(1)}s '
+            '(${speed.toStringAsFixed(2)} MiB/s)',
+          );
         }
         return;
       } catch (error) {
         lastError = error;
         AppLogger.instance.warn('media-tools', 'Download failed $url: $error');
+        if (label == 'whisper.cpp') {
+          await _logWhisper('$url failed: $error');
+        }
       }
     }
     throw StateError('$label 下载失败：$lastError');
@@ -890,21 +928,19 @@ class MediaToolManager {
     return null;
   }
 
-  Future<String?> _getText(String url, {bool allowMirror = false}) async {
-    for (final candidate in allowMirror ? _mirrors(url) : [url]) {
-      try {
-        final response = await _dio.get<String>(
-          candidate,
-          options: Options(
-            responseType: ResponseType.plain,
-            headers: {'User-Agent': 'OpenNote'},
-          ),
-        );
-        final data = response.data;
-        if (data != null && data.trim().isNotEmpty) return data;
-      } catch (error) {
-        await _logRequestFailure(candidate, error);
-      }
+  Future<String?> _getText(String url) async {
+    try {
+      final response = await _dio.get<String>(
+        url,
+        options: Options(
+          responseType: ResponseType.plain,
+          headers: {'User-Agent': 'OpenNote'},
+        ),
+      );
+      final data = response.data;
+      if (data != null && data.trim().isNotEmpty) return data;
+    } catch (error) {
+      await _logRequestFailure(url, error);
     }
     return null;
   }

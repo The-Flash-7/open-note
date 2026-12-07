@@ -13,7 +13,8 @@
 
 - **修复 Windows 上 whisper.cpp 自动安装失败。** whisper.cpp 的稳定版 Release 当前不附带二进制资产；Windows 安装现在会从 GitHub 的 Release Atom 订阅源读取 nightly 标签，不再依赖在部分网络下不可达的 `api.github.com`，并下载对应的 `win-x64` 压缩包。
 - **补齐 Whisper 运行库。** Windows 压缩包的 `Release/` 目录里同时包含 `whisper.dll` 和 `ggml` 运行库；安装时会一并复制，避免只复制 exe 后无法启动。
-- **增加安装日志。** Windows 的 whisper 安装过程写入 `%APPDATA%\net.zsdn\OpenNote\media_tools\whisper-install.log`，记录 winget 结果、订阅源标签、Release 下载、HTTP 失败状态和下载/解压状态。
+- **镜像优先与内容校验。** whisper 安装继续优先走 `gh-proxy.com`，失败再回退直连；下载完成会校验 ZIP 文件头，避免代理返回的错误页面被当成安装包。
+- **增加安装日志。** Windows 的 whisper 安装过程写入 `%APPDATA%\net.zsdn\OpenNote\media_tools\whisper-install.log`，记录 winget 结果、订阅源标签、实际使用的镜像、下载耗时与速度、HTTP 失败状态和下载/解压状态。
 - **不影响 FFmpeg / yt-dlp。** 两者继续使用原有安装路径；macOS 的 Homebrew 安装逻辑保持不变。
 
 ## 3.2.29 — 菜单栏红点尺寸
