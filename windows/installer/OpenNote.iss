@@ -6,7 +6,7 @@
 #ifndef MyAppVersion
   #define MyAppVersion "3.2.14"
 #endif
-#define MyAppPublisher "OpenNote"
+#define MyAppPublisher "OpenNote, Copyright (c) 2026 litongshuai"
 #define MyAppURL "https://opennote.zsdn.net/"
 #define MyAppExeName "open_note.exe"
 
