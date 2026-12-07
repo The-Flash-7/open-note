@@ -726,6 +726,11 @@ class AppLocalizations {
     "例如：汇总昨天新增的笔记，列出 3 个值得跟进的事项。":
         "e.g. Summarize yesterday's new notes and list 3 items worth following up.",
     "创建第一个自动化": "Create your first automation",
+    "合并、拆分、整理结构、润色、去除口头语/重复/语气词等，会总结要点、提取决议/待办，内容可能发生变化":
+        "Merges, splits, restructures, polishes and removes filler/repetition. Adds key points and decisions/to-dos; wording may change.",
+    "兼具内容的原汁原味与结构优化，提升可读性":
+        "Keeps the original wording while improving structure and readability.",
+    "可读性较差，无任何内容改动": "Low readability; content is left completely unchanged.",
     "平衡": "Balanced",
     "智能优化": "Smart optimize",
     "逐字稿": "Verbatim transcript",

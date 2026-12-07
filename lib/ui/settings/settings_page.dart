@@ -1193,6 +1193,13 @@ class _SettingsPageState extends State<SettingsPage> {
                   MediaFormatModes.balanced: '平衡',
                   MediaFormatModes.verbatim: '逐字稿',
                 },
+                tooltips: {
+                  MediaFormatModes.smart: context.tr(
+                    '合并、拆分、整理结构、润色、去除口头语/重复/语气词等，会总结要点、提取决议/待办，内容可能发生变化',
+                  ),
+                  MediaFormatModes.balanced: context.tr('兼具内容的原汁原味与结构优化，提升可读性'),
+                  MediaFormatModes.verbatim: context.tr('可读性较差，无任何内容改动'),
+                },
                 onChanged: (value) =>
                     store.patch((s) => s.copyWith(mediaFormatMode: value)),
               ),
@@ -2572,51 +2579,59 @@ class _ChoiceRow extends StatelessWidget {
     required this.value,
     required this.options,
     required this.onChanged,
+    this.tooltips = const {},
   });
 
   final String value;
   final Map<String, String> options;
+  final Map<String, String> tooltips;
   final ValueChanged<String> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
     return Wrap(
       spacing: 6,
       runSpacing: 6,
-      children: [
-        for (final entry in options.entries)
-          InkWell(
-            onTap: () => onChanged(entry.key),
-            borderRadius: BorderRadius.circular(AppTokens.radiusFull),
-            child: AnimatedContainer(
-              duration: AppTokens.motionFast,
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-              decoration: BoxDecoration(
-                color: entry.key == value
-                    ? palette.brandSoft
-                    : palette.surfaceSunken,
-                borderRadius: BorderRadius.circular(AppTokens.radiusFull),
-                border: Border.all(
-                  color: entry.key == value
-                      ? palette.brand.withValues(alpha: 0.4)
-                      : palette.border,
-                ),
-              ),
-              child: Text(
-                entry.value,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: entry.key == value
-                      ? palette.brandStrong
-                      : palette.textSecondary,
-                  fontWeight: entry.key == value
-                      ? FontWeight.w600
-                      : FontWeight.w500,
-                ),
-              ),
-            ),
+      children: [for (final entry in options.entries) _option(context, entry)],
+    );
+  }
+
+  Widget _option(BuildContext context, MapEntry<String, String> entry) {
+    final palette = context.palette;
+    final chip = InkWell(
+      onTap: () => onChanged(entry.key),
+      borderRadius: BorderRadius.circular(AppTokens.radiusFull),
+      child: AnimatedContainer(
+        duration: AppTokens.motionFast,
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+        decoration: BoxDecoration(
+          color: entry.key == value ? palette.brandSoft : palette.surfaceSunken,
+          borderRadius: BorderRadius.circular(AppTokens.radiusFull),
+          border: Border.all(
+            color: entry.key == value
+                ? palette.brand.withValues(alpha: 0.4)
+                : palette.border,
           ),
-      ],
+        ),
+        child: Text(
+          entry.value,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: entry.key == value
+                ? palette.brandStrong
+                : palette.textSecondary,
+            fontWeight: entry.key == value ? FontWeight.w600 : FontWeight.w500,
+          ),
+        ),
+      ),
+    );
+    final tooltip = tooltips[entry.key];
+    if (tooltip == null || tooltip.isEmpty) return chip;
+    return Tooltip(
+      message: tooltip,
+      waitDuration: const Duration(milliseconds: 350),
+      showDuration: const Duration(seconds: 6),
+      constraints: const BoxConstraints(maxWidth: 340),
+      child: chip,
     );
   }
 }
