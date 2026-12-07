@@ -70,6 +70,22 @@ class AppDelegate: FlutterAppDelegate, UNUserNotificationCenterDelegate {
     }
   }
 
+  /// The stock About panel has no separate publisher field. Route its menu
+  /// action here and use the credits area for the publisher line while keeping
+  /// the system-provided name, version and copyright.
+  @IBAction func showAboutPanel(_ sender: Any?) {
+    let credits = NSAttributedString(
+      string: "发行者：OpenNote",
+      attributes: [
+        .font: NSFont.systemFont(ofSize: 11),
+        .foregroundColor: NSColor.secondaryLabelColor,
+      ]
+    )
+    NSApp.orderFrontStandardAboutPanel(options: [
+      .credits: credits,
+    ])
+  }
+
   private func handle(call: FlutterMethodCall, result: @escaping FlutterResult) {
     switch call.method {
     case "requestPermissions":

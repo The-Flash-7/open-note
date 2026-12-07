@@ -1,4 +1,4 @@
 // Application-level settings for the Runner target.
 PRODUCT_NAME = OpenNote
 PRODUCT_BUNDLE_IDENTIFIER = net.zsdn.opennote
-PRODUCT_COPYRIGHT = Copyright © 2026 net.zsdn. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 litongshuai
