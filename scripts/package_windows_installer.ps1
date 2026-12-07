@@ -76,6 +76,11 @@ if (-not $iscc) {
     throw "Inno Setup 6 compiler not found. Install it or set ISCC."
 }
 
+$setupIcon = "windows\installer\setup_icon.ico"
+if (-not (Test-Path $setupIcon)) {
+    throw "Missing Windows installer icon: $setupIcon"
+}
+
 $isccArgs = @("/DMyAppVersion=$Version")
 $licensePath = Join-Path $Root "build_assets\license.rtf"
 if (Test-Path $licensePath) {

@@ -1,6 +1,7 @@
 ; OpenNote Windows installer (Inno Setup 6)
+; setup_icon.ico is generated from setup_icon.png (multi-size 16-256).
 ; Compile from the repository root:
-;   ISCC.exe /DMyAppVersion=3.2.14 windows\installer\OpenNote.iss
+;   ISCC.exe /DMyAppVersion=3.2.31 windows\installer\OpenNote.iss
 
 #define MyAppName "OpenNote"
 #ifndef MyAppVersion
@@ -30,7 +31,8 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
-SetupIconFile=..\runner\resources\app_icon.ico
+; Dedicated installer icon; the app executable keeps runner/resources/app_icon.ico.
+SetupIconFile=setup_icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 VersionInfoVersion={#MyAppVersion}
 CloseApplications=yes

@@ -22,6 +22,7 @@
 - **网络请求摘要。** AI、更新、嵌入模型和媒体下载会记录请求方法、去掉查询参数的 URL、状态码和耗时，不记录请求头或请求体。
 - **敏感信息脱敏。** 写入文件前隐藏 `sk-` 密钥、Bearer Token、`api_key` / `token` / `password` 等字段和带用户名密码的代理 URL。
 - **关于页导出日志。** 「设置 → 关于 OpenNote → 诊断日志」可以直接打开日志文件夹，或把当前日志导出到下载目录，方便附在反馈里。
+- **Windows 安装包使用独立图标。** Inno Setup 的 `SetupIconFile` 改为新的多尺寸 `windows/installer/setup_icon.ico`，安装包图标与 OpenNote 应用本体图标分开维护。
 
 ## 3.2.30 — Windows Whisper 安装修复
 
