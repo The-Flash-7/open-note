@@ -16,7 +16,9 @@ void main() {
 
   test('an empty data directory is not treated as an installed model', () {
     final temp = Directory.systemTemp.createTempSync('opennote-model-empty');
-    addTearDown(() => temp.deleteSync(recursive: true));
+    addTearDown(() {
+      if (temp.existsSync()) temp.deleteSync(recursive: true);
+    });
     expect(EmbeddingModelFiles(temp).isComplete, isFalse);
     expect(EmbeddingModelFiles(temp).installedVariant, isNull);
   });
@@ -80,8 +82,14 @@ void main() {
     });
 
     tearDown(() async {
-      await server.close(force: true);
-      await temp.delete(recursive: true);
+      try {
+        await server.close(force: true);
+      } catch (_) {}
+      // A previous failed attempt or the platform temp cleaner may already
+      // have removed the directory; teardown must stay idempotent.
+      try {
+        if (await temp.exists()) await temp.delete(recursive: true);
+      } catch (_) {}
     });
 
     LocalEmbeddingModel create({
