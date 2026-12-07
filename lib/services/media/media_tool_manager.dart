@@ -13,6 +13,7 @@ import 'package:path/path.dart' as p;
 import '../../core/logger.dart';
 import '../../core/platform_info.dart';
 import '../../domain/app_settings.dart';
+import 'whisper_release_feed.dart';
 
 enum MediaTool { ffmpeg, ytDlp, whisper }
 
@@ -471,9 +472,20 @@ class MediaToolManager {
   Future<bool> _downloadWhisper(
     void Function(MediaProgress progress)? onProgress,
   ) async {
+    if (Platform.isWindows) {
+      // api.github.com is often unreachable from mainland networks while
+      // github.com itself still works. The releases Atom feed lets Windows
+      // find the nightly build without touching the API.
+      if (await _installWhisperFromReleaseFeed(onProgress)) return true;
+      await _logWhisper(
+        'release feed produced no usable asset; falling back to GitHub API',
+      );
+    }
+
     final latest = await _getJson(
       'https://api.github.com/repos/ggml-org/whisper.cpp/releases/latest',
       allowMirror: true,
+      logFailures: true,
     );
     await _logWhisper('latest tag: ${latest?['tag_name'] ?? 'unavailable'}');
     if (latest != null) {
@@ -493,6 +505,7 @@ class MediaToolManager {
     final releases = await _getJsonList(
       'https://api.github.com/repos/ggml-org/whisper.cpp/releases?per_page=20',
       allowMirror: true,
+      logFailures: true,
     );
     if (releases == null) {
       await _logWhisper('could not read release list');
@@ -510,6 +523,111 @@ class MediaToolManager {
     }
     await _logWhisper('no release provided a usable Windows whisper-cli');
     return false;
+  }
+
+  Future<bool> _installWhisperFromReleaseFeed(
+    void Function(MediaProgress progress)? onProgress,
+  ) async {
+    final tags = await _getWhisperReleaseTags();
+    if (tags == null || tags.isEmpty) {
+      await _logWhisper('could not read release feed');
+      return false;
+    }
+    await _logWhisper('release feed tags: ${tags.take(6).join(', ')}');
+    final nightly = tags
+        .where((tag) => RegExp(r'^b\d+$').hasMatch(tag))
+        .take(3)
+        .toList();
+    if (nightly.isEmpty) {
+      await _logWhisper('release feed has no nightly tag');
+      return false;
+    }
+    for (final tag in nightly) {
+      if (await _installWhisperTag(tag, onProgress)) return true;
+    }
+    return false;
+  }
+
+  Future<List<String>?> _getWhisperReleaseTags() async {
+    final xml = await _getText(
+      'https://github.com/ggml-org/whisper.cpp/releases.atom',
+      allowMirror: true,
+    );
+    if (xml == null) return null;
+    final tags = parseWhisperReleaseTags(xml);
+    return tags.isEmpty ? null : tags;
+  }
+
+  Future<bool> _installWhisperTag(
+    String tag,
+    void Function(MediaProgress progress)? onProgress,
+  ) async {
+    final assets = _isArm
+        ? ['whisper-bin-arm64.zip', 'whisper-bin-x64.zip']
+        : ['whisper-bin-x64.zip'];
+    for (final asset in assets) {
+      final url =
+          'https://github.com/ggml-org/whisper.cpp/releases/download/'
+          '$tag/$asset';
+      final temp = File(p.join(toolsDirectory.path, 'whisper_download.tmp'));
+      try {
+        await _logWhisper('$tag: downloading $asset');
+        await _download(
+          url,
+          temp,
+          onProgress,
+          label: 'whisper.cpp',
+          allowMirror: true,
+        );
+        if (await _installWhisperArchive(temp, tag)) return true;
+      } catch (error) {
+        await _logWhisper('$tag/$asset failed: $error');
+      } finally {
+        if (temp.existsSync()) {
+          try {
+            await temp.delete();
+          } catch (_) {}
+        }
+      }
+    }
+    return false;
+  }
+
+  Future<bool> _installWhisperArchive(File archiveFile, String tag) async {
+    final staging = Directory(
+      p.join(toolsDirectory.path, 'whisper_extract.tmp'),
+    );
+    try {
+      if (await staging.exists()) await staging.delete(recursive: true);
+      await staging.create(recursive: true);
+      final archive = ZipDecoder().decodeBytes(await archiveFile.readAsBytes());
+      await _extractArchive(archive, staging);
+      final binary =
+          _findFile(staging, ['whisper-cli']) ?? _findFile(staging, ['main']);
+      if (binary == null) {
+        await _logWhisper('$tag: archive contains no whisper-cli/main');
+        return false;
+      }
+      final target = File(_managedPath(MediaTool.whisper)!);
+      await target.parent.create(recursive: true);
+      if (Platform.isWindows) {
+        await _copyWhisperRuntime(binary.parent, target.parent);
+      } else if (binary.path != target.path) {
+        await binary.copy(target.path);
+      }
+      await _makeExecutable(target);
+      await _logWhisper('$tag: installed ${target.path}');
+      return true;
+    } catch (error) {
+      await _logWhisper('$tag: archive install failed: $error');
+      return false;
+    } finally {
+      if (await staging.exists()) {
+        try {
+          await staging.delete(recursive: true);
+        } catch (_) {}
+      }
+    }
   }
 
   Future<bool> _installWhisperRelease(
@@ -728,10 +846,14 @@ class MediaToolManager {
   Future<List<Map<String, dynamic>>?> _getJsonList(
     String url, {
     bool allowMirror = false,
+    bool logFailures = false,
   }) async {
     for (final candidate in allowMirror ? _mirrors(url) : [url]) {
       try {
-        final response = await _dio.get<Object?>(candidate);
+        final response = await _dio.get<Object?>(
+          candidate,
+          options: Options(headers: {'User-Agent': 'OpenNote'}),
+        );
         final data = response.data;
         if (data is List) {
           return data
@@ -739,7 +861,9 @@ class MediaToolManager {
               .map((e) => e.map((k, v) => MapEntry(k.toString(), v)))
               .toList();
         }
-      } catch (_) {}
+      } catch (error) {
+        if (logFailures) await _logRequestFailure(candidate, error);
+      }
     }
     return null;
   }
@@ -747,17 +871,49 @@ class MediaToolManager {
   Future<Map<String, dynamic>?> _getJson(
     String url, {
     bool allowMirror = false,
+    bool logFailures = false,
   }) async {
     for (final candidate in allowMirror ? _mirrors(url) : [url]) {
       try {
-        final response = await _dio.get<Object?>(candidate);
+        final response = await _dio.get<Object?>(
+          candidate,
+          options: Options(headers: {'User-Agent': 'OpenNote'}),
+        );
         final data = response.data;
         if (data is Map) {
           return data.map((k, v) => MapEntry(k.toString(), v));
         }
-      } catch (_) {}
+      } catch (error) {
+        if (logFailures) await _logRequestFailure(candidate, error);
+      }
     }
     return null;
+  }
+
+  Future<String?> _getText(String url, {bool allowMirror = false}) async {
+    for (final candidate in allowMirror ? _mirrors(url) : [url]) {
+      try {
+        final response = await _dio.get<String>(
+          candidate,
+          options: Options(
+            responseType: ResponseType.plain,
+            headers: {'User-Agent': 'OpenNote'},
+          ),
+        );
+        final data = response.data;
+        if (data != null && data.trim().isNotEmpty) return data;
+      } catch (error) {
+        await _logRequestFailure(candidate, error);
+      }
+    }
+    return null;
+  }
+
+  Future<void> _logRequestFailure(String url, Object error) async {
+    final status = error is DioException ? error.response?.statusCode : null;
+    await _logWhisper(
+      'GET $url failed${status == null ? '' : ' (HTTP $status)'}: $error',
+    );
   }
 
   Future<MediaModelInfo> model(String tier) async {
