@@ -34,17 +34,17 @@ OpenNote 不是「聊天框旁边放一个笔记列表」。
 检索、引用、整理和执行。问答模式只读、逐段引用；Agent 模式可以动手改笔记、建任务、调工具。
 需要模型时，才调用你选择的服务商。
 
-| 能力           | 你得到什么                                                   |
-|--------------|---------------------------------------------------------|
-| **笔记工作区**    | Markdown / 纯文本 / 代码三种格式，分类、标签、收藏、回收站、全文搜索、图片附件、PDF 导出   |
-| **问答模式**     | 只读访问本地笔记，先检索再回答，逐段标注来源；没有可靠依据时明确说明缺口                    |
-| **Agent 模式** | 原生工具调用、需求契约、上下文压缩、多 Agent 委派；高风险操作先确认                   |
-| **本地知识库**    | FTS5 中文二元组 + 本地向量 + RRF 融合，引擎不可用时自动降级为全文检索              |
-| **技能与扩展**    | 兼容 Agent Skills 的 `SKILL.md` 包、ZIP 导入、标签筛选、插件与 MCP      |
-| **自动化**      | 从笔记和对话识别时间承诺，生成待办、提醒与日历事件；支持定时 / 事件 / 关键词触发             |
-| **音视频转笔记**   | 链接或本地文件 → 本地 whisper.cpp 转录 → AI 结构化整理，全过程可视化           |
-| **实时语音转录** | macOS端借助系统听写功能实时转录语音 → 并完成AI 结构化整理，最终生成笔记               |
-| **桌面优先**     | macOS / Windows / Linux 原生编译；iOS / Android 源码保留，暂不发布安装包 |
+| 能力           | 你得到什么                                                         |
+|--------------|---------------------------------------------------------------|
+| **笔记工作区**    | Markdown / 纯文本 / 代码三种格式，分类、标签、收藏、回收站、全文搜索、图片附件、PDF 导出         |
+| **问答模式**     | 只读访问本地笔记，先检索再回答，逐段标注来源；没有可靠依据时明确说明缺口；学习神器，提问引导，打破砂锅问到底，适合深入研究 |
+| **Agent 模式** | 原生工具调用、需求契约、上下文压缩、多 Agent 委派；高风险操作先确认                         |
+| **本地知识库**    | FTS5 中文二元组 + 本地向量 + RRF 融合，引擎不可用时自动降级为全文检索                    |
+| **技能与扩展**    | 兼容 Agent Skills 的 `SKILL.md` 包、ZIP 导入、标签筛选、插件与 MCP            |
+| **自动化**      | 从笔记和对话识别时间承诺，生成待办、提醒与日历事件；支持定时 / 事件 / 关键词触发                   |
+| **音视频转笔记**   | 链接或本地文件 → 本地 whisper.cpp 转录 → AI 结构化整理，全过程可视化                 |
+| **实时语音转录** | macOS 菜单栏实时语音转文字，借助系统 Speech 识别 → AI 结构化整理成笔记                     |
+| **桌面优先**     | macOS / Windows / Linux 原生编译；iOS / Android 源码保留，暂不发布安装包       |
 
 ## 界面
 
@@ -54,7 +54,7 @@ OpenNote 不是「聊天框旁边放一个笔记列表」。
 ### 笔记工作区
 
 <p align="center">
-  <img src="docs/images/workspace-agent.png" alt="OpenNote 笔记工作区：分类、搜索、Markdown 预览" width="100%">
+  <img src="docs/images/gif/workspace-agent.gif" alt="OpenNote 笔记工作区：分类、搜索、Markdown 预览" width="100%">
 </p>
 
 - **三种格式**：Markdown 实时预览、纯文本、带语法高亮的代码编辑器；表格、代码块、引用和
@@ -69,7 +69,7 @@ OpenNote 不是「聊天框旁边放一个笔记列表」。
 ### 问答模式：只读，且可溯源
 
 <p align="center">
-  <img src="docs/images/ask.png" alt="OpenNote 问答模式：学习材料、学习动作与逐段引用" width="100%">
+  <img src="docs/images/gif/ask.gif" alt="OpenNote 问答模式：学习材料、学习动作与逐段引用" width="100%">
 </p>
 
 问答模式不是「换个提示词聊天」。它把当前笔记作为**学习材料**，只允许读取本地知识库：
@@ -86,7 +86,7 @@ OpenNote 不是「聊天框旁边放一个笔记列表」。
 ### Agent Harness：真的能动手
 
 <p align="center">
-  <img src="docs/images/agent.png" alt="OpenNote Agent 模式：可读写笔记、调用工具" width="100%">
+  <img src="docs/images/gif/agent.gif" alt="OpenNote Agent 模式：可读写笔记、调用工具" width="100%">
 </p>
 
 Cici 的内核是一套完整的 Agent Harness，而不是「让模型输出 JSON，再猜它想调用什么」：
@@ -107,7 +107,7 @@ Cici 的内核是一套完整的 Agent Harness，而不是「让模型输出 JSO
 ### 技能、插件与 MCP
 
 <p align="center">
-  <img src="docs/images/skills.png" alt="OpenNote 技能中心：内置技能、标签、启停与导入" width="100%">
+  <img src="docs/images/gif/skills.gif" alt="OpenNote 技能中心：内置技能、标签、启停与导入" width="100%">
 </p>
 
 - **兼容 Agent Skills**：一个技能就是一个目录，包含 `SKILL.md`、`references/` 和 `scripts/`；
@@ -122,6 +122,10 @@ Cici 的内核是一套完整的 Agent Harness，而不是「让模型输出 JSO
 
 ### 任务、自动化与长期记忆
 
+<p align="center">
+  <img src="docs/images/gif/automation.gif" alt="OpenNote 任务、自动化与长期记忆" width="100%">
+</p>
+
 OpenNote 会从笔记和对话里识别时间承诺，把「下周跟进一下」变成可执行的待办；也可以自己
 创建定时、事件或关键词触发的自动化：
 
@@ -135,11 +139,11 @@ OpenNote 会从笔记和对话里识别时间承诺，把「下周跟进一下�
 ### 音视频转笔记
 
 <p align="center">
-  <img src="docs/images/media-import.png" alt="OpenNote 音视频转笔记：本地引擎检测与转录" width="100%">
+  <img src="docs/images/gif/media-import.gif" alt="OpenNote 音视频转笔记：本地引擎检测与转录" width="100%">
 </p>
 
 <p align="center">
-  <sub>深色模式下的音视频导入：本地引擎、版本与加速状态一目了然</sub>
+  <sub>本地引擎、版本与加速状态一目了然</sub>
 </p>
 
 - **一站式**：粘贴视频 / 播客链接，或选择本地音视频文件；下载、抽音频、本地转录、AI 结构化
@@ -153,18 +157,15 @@ OpenNote 会从笔记和对话里识别时间承诺，把「下周跟进一下�
 
 ### 实时转录笔记
 
+<p align="center">
+  <img src="docs/images/gif/quasi-real-time-transcription.gif" alt="OpenNote 实时转录笔记：macOS 菜单栏实时语音转文字" width="100%">
+</p>
+
 专为 macOS 菜单栏设计的「边说边记」：不用打开主窗口，点击菜单栏图标就能把麦克风里的声音
 实时转成文字；停止时再统一整理成一篇普通笔记。
 
 - **入口**：菜单栏图标 →「实时转录笔记（macOS）」。运行中左键点击图标会直接回到转录浮窗，
   右键仍然打开完整菜单。
-- **识别方式**：调用 macOS Speech（`SFSpeechRecognizer` + `AVAudioEngine`），不依赖
-  whisper.cpp 或模型下载。支持本机识别的机型会启用
-  `requiresOnDeviceRecognition`，界面显示「本机离线识别 · macOS Speech」；否则走系统识别服务。
-- **实时合并**：系统会对同一句话反复返回近似片段。OpenNote 保留每句最完整的版本，去掉
-  单字碎片、重复行和被覆盖的短句，避免把「最后生成的笔记」记成好几行。
-- **先临时、后成稿**：转录过程中只写 `live_speech/live-*.txt`，不创建笔记，也不会为每一句
-  临时结果重建 RAG；点「停止并生成笔记」后才进入整理流程。
 - **自动整理**：停止后按当前「音视频导入 → 整理强度」生成摘要和正文，默认智能优化；也支持
   平衡和逐字稿。实时转录不保留时间戳。
 - **可追溯**：原始转写会作为 `live-transcript.md` 附件保存。生成的是普通笔记，可以继续让
