@@ -114,10 +114,18 @@ jobs:
 
 
   build-macos:
-    name: Build macOS DMG
+    name: Build macOS DMG (${{ matrix.arch }})
     needs: test
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v5
 
@@ -142,10 +150,16 @@ jobs:
           chmod +x scripts/package_macos_dmg.sh
           ./scripts/package_macos_dmg.sh
 
+      - name: Verify DMG arch
+        run: |
+          VERSION="$(awk -F'[+ ]' '/^version:/{print $2; exit}' pubspec.yaml)"
+          test -n "$VERSION"
+          test -f "dist/OpenNote-v${VERSION}-mac_${{ matrix.arch }}.dmg"
+
       - name: Upload macOS artifact
         uses: actions/upload-artifact@v6
         with:
-          name: OpenNote-macos
+          name: OpenNote-macos-${{ matrix.arch }}
           path: dist/OpenNote*.dmg
           if-no-files-found: error
           retention-days: 7
