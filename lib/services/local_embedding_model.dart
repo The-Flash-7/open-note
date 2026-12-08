@@ -3,6 +3,7 @@
 
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
@@ -37,7 +38,18 @@ class LocalEmbeddingModel extends ChangeNotifier {
     void Function(String variantId)? onVariantSelected,
   }) : files = files ?? EmbeddingModelFiles(rootDirectory),
        _mirrors =
-           mirrors ?? const ['https://hf-mirror.com', 'https://huggingface.co'],
+           mirrors ??
+           const [
+             // Fast domestic proxy that supports the pinned HF revision.
+             'https://aifasthub.com',
+             // Large domestic host; this copy only exposes the mutable master
+             // branch, so every file is verified by SHA-256 below.
+             'https://www.modelscope.cn',
+             // Existing mirror; supports the pinned revision.
+             'https://hf-mirror.com',
+             // Canonical source.
+             'https://huggingface.co',
+           ],
        _onVariantSelected = onVariantSelected,
        _dio =
            dio ??
@@ -283,9 +295,7 @@ class LocalEmbeddingModel extends ChangeNotifier {
       if (cancel.isCancelled) {
         throw const LocalEmbeddingModelException('下载已取消');
       }
-      final url =
-          '$base/${EmbeddingModelFiles.repo}/resolve/'
-          '${EmbeddingModelFiles.revision}/${spec.remotePath}';
+      final url = _downloadUrl(base, spec.remotePath);
       try {
         await target.parent.create(recursive: true);
         if (await temp.exists()) await temp.delete();
@@ -313,6 +323,25 @@ class LocalEmbeddingModel extends ChangeNotifier {
           } catch (_) {}
           continue;
         }
+        final expected = spec.sha256;
+        if (expected != null) {
+          final actual = await _sha256File(temp);
+          if (actual != expected) {
+            AppLogger.instance.warn(
+              'embedding-model',
+              'Checksum mismatch for ${spec.localRelativePath}',
+              data: {'url': url, 'expected': expected, 'actual': actual},
+            );
+            try {
+              await temp.delete();
+            } catch (_) {}
+            continue;
+          }
+          AppLogger.instance.info(
+            'embedding-model',
+            'Checksum verified for ${spec.localRelativePath}',
+          );
+        }
         if (await target.exists()) await target.delete();
         await temp.rename(target.path);
         AppLogger.instance.info(
@@ -336,6 +365,21 @@ class LocalEmbeddingModel extends ChangeNotifier {
       }
     }
     throw const LocalEmbeddingModelException('无法下载嵌入模型，请检查网络或代理设置后重试。');
+  }
+
+  String _downloadUrl(String base, String remotePath) {
+    // ModelScope only exposes the mutable master branch for this repository;
+    // the file SHA-256 check is what keeps that mirror honest.
+    if (base.contains('modelscope.cn')) {
+      return '$base/models/${EmbeddingModelFiles.repo}/resolve/master/$remotePath';
+    }
+    return '$base/${EmbeddingModelFiles.repo}/resolve/'
+        '${EmbeddingModelFiles.revision}/$remotePath';
+  }
+
+  Future<String> _sha256File(File file) async {
+    final digest = await sha256.bind(file.openRead()).first;
+    return digest.toString();
   }
 
   void _report({bool force = false}) {

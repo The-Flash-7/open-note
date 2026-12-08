@@ -15,6 +15,11 @@
 - **固定模型体积与摘要。** Tiny / Base / Small / Medium 四个模型的字节数和 SHA-256 记录在应用内，下载完成后先校验大小和摘要再交给 whisper.cpp。
 - **转录链路日志。** 记录探测、下载、提取音频、模型准备、转录、整理和写入笔记各阶段；FFmpeg / whisper 进程退出码和非零退出时的 stderr 尾部也会写入日志。
 
+### 检索与知识库
+
+- **嵌入模型新增国内下载源。** 下载顺序改为 AI快站（固定 revision）→ 魔搭 ModelScope（master）→ hf-mirror → Hugging Face，优先使用国内可直连的镜像。
+- **嵌入模型加入 SHA-256 校验。** FP16 / INT8 / Q4 三个变体的所有 ONNX 文件与 tokenizer 都按官方 LFS 摘要校验；镜像返回同尺寸但内容不同的文件时不会落盘。
+
 ### 桌面
 
 - **macOS 最低系统版本提高到 14.0。** Intel 与 Apple Silicon 统一要求 macOS 14.0+；内置 ONNX Runtime / NumPy 引擎不再兼容 macOS 13 及以下。应用部署目标同步从 10.15 提升到 14.0。

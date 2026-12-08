@@ -14,6 +14,19 @@ void main() {
     expect(EmbeddingModelVariants.q4.bytes, 217568394);
   });
 
+  test('every production embedding file has a pinned SHA-256', () {
+    for (final variant in EmbeddingModelVariants.all) {
+      for (final file in variant.files) {
+        expect(file.sha256, hasLength(64), reason: file.localRelativePath);
+        expect(
+          RegExp(r'^[0-9a-f]{64}$').hasMatch(file.sha256!),
+          isTrue,
+          reason: file.localRelativePath,
+        );
+      }
+    }
+  });
+
   test('an empty data directory is not treated as an installed model', () {
     final temp = Directory.systemTemp.createTempSync('opennote-model-empty');
     addTearDown(() {
@@ -186,6 +199,26 @@ void main() {
       );
       expect(await model.download(), isTrue);
       expect(model.installed, isTrue);
+    });
+
+    test('rejects a file whose SHA-256 does not match', () async {
+      final bad = EmbeddingModelVariant(
+        id: 'bad',
+        label: 'bad',
+        description: '',
+        files: [
+          ModelFileSpec(
+            remotePath: 'alpha.bin',
+            localRelativePath: 'bad/alpha.bin',
+            bytes: bytesA.length,
+            sha256: '0' * 64,
+          ),
+        ],
+      );
+      final model = create(variants: [bad], preferred: 'bad');
+      expect(await model.download(), isFalse);
+      expect(model.state, LocalEmbeddingModelState.error);
+      expect(model.installed, isFalse);
     });
 
     test('reports a friendly error when every mirror fails', () async {
