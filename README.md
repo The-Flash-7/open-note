@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <sub>macOS · Windows · Linux &nbsp;&nbsp;|&nbsp;&nbsp; 本地 SQLite &nbsp;&nbsp;|&nbsp;&nbsp; 中文 / English</sub>
+  <sub>macOS 14+ · Windows 10+ · Linux &nbsp;&nbsp;|&nbsp;&nbsp; 本地 SQLite &nbsp;&nbsp;|&nbsp;&nbsp; 中文 / English</sub>
 </p>
 
 ---
@@ -229,10 +229,23 @@ OpenNote 会从笔记和对话里识别时间承诺，把「下周跟进一下�
 
 ## 快速开始
 
+### 系统要求
+
+| 平台 | 最低要求 |
+|---|---|
+| macOS（Apple Silicon / Intel） | **macOS 14.0+** |
+| Windows | Windows 10 64-bit+ |
+| Linux | 主流 x86_64 发行版 |
+
+> macOS 的本地 AI 引擎依赖 ONNX Runtime 和 NumPy，Apple Silicon 与 Intel 均要求
+> macOS 14.0+。低于该版本时安装包无法运行。
+
+macOS 安装包按架构区分：Apple Silicon 下载 `mac_arm64.dmg`，Intel 下载 `mac_x86_64.dmg`。
+
 ### 环境
 
 - Flutter **3.41+** / Dart **3.11+**
-- macOS、Windows 或 Linux 的 Flutter 开发环境
+- macOS 14+、Windows 10+ 或 Linux 的 Flutter 开发环境
 - 可选：Python **3.10+**（本地引擎、CLI、MCP）
 
 ### 从源码运行
