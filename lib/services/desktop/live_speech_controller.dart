@@ -56,6 +56,72 @@ class LiveSpeechController extends ChangeNotifier {
     LiveSpeechPhase.error => '实时转录失败',
   };
 
+  /// Removes old temporary transcripts left by crashes, failed starts or
+  /// previous app versions. Called once at tray startup, before any session.
+  static Future<void> cleanupStaleFiles(
+    Directory rootDirectory, {
+    Duration maxAge = const Duration(days: 7),
+    int maxFiles = 30,
+  }) async {
+    final directory = Directory(p.join(rootDirectory.path, 'live_speech'));
+    if (!await directory.exists()) return;
+    try {
+      final files =
+          (await directory.list().toList()).whereType<File>().where((file) {
+            final name = p.basename(file.path);
+            return name.startsWith('live-') && name.endsWith('.txt');
+          }).toList()..sort(
+            (a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()),
+          );
+      final cutoff = DateTime.now().subtract(maxAge);
+      var kept = 0;
+      var removed = 0;
+      for (final file in files) {
+        final empty = await file.length() == 0;
+        final stale = file.lastModifiedSync().isBefore(cutoff);
+        if (!empty && !stale && kept < maxFiles) {
+          kept++;
+          continue;
+        }
+        try {
+          await file.delete();
+          removed++;
+        } catch (_) {}
+      }
+      if (removed > 0) {
+        AppLogger.instance.info(
+          'speech',
+          'Cleaned $removed stale live transcript files',
+        );
+      }
+    } catch (error, stack) {
+      AppLogger.instance.warn(
+        'speech',
+        'Failed to clean live transcript files',
+        error: error,
+        stackTrace: stack,
+      );
+    }
+  }
+
+  /// Deletes the temporary transcript after it has been copied into a note or
+  /// abandoned. The note attachment is a copy, so the original is disposable.
+  Future<void> discardTempFile() async {
+    final path = _tempPath;
+    _tempPath = null;
+    if (path == null || path.isEmpty) return;
+    try {
+      final file = File(path);
+      if (await file.exists()) await file.delete();
+    } catch (error) {
+      AppLogger.instance.warn(
+        'speech',
+        'Failed to delete live transcript temp file',
+        error: error,
+      );
+    }
+  }
+
   /// Clears a previous failure when the panel is reopened; an in-flight
   /// transcription is never touched. Keeps the popover from showing a stale
   /// "no speech service" error after it was closed and opened again.
@@ -73,7 +139,7 @@ class LiveSpeechController extends ChangeNotifier {
     _phase = LiveSpeechPhase.idle;
     _error = null;
     _text = '';
-    _tempPath = null;
+    unawaited(discardTempFile());
     _startedAt = null;
     _elapsed = Duration.zero;
     notifyListeners();
@@ -209,6 +275,7 @@ class LiveSpeechController extends ChangeNotifier {
     notifyListeners();
     try {
       await onFinished(finalText, path ?? '');
+      await discardTempFile();
       _phase = LiveSpeechPhase.idle;
       _elapsed = Duration.zero;
       // The note now owns the transcript. Leaving the text here would make
@@ -257,6 +324,7 @@ class LiveSpeechController extends ChangeNotifier {
     _stopwatch.stop();
     _phase = LiveSpeechPhase.error;
     _error = message;
+    unawaited(discardTempFile());
     notifyListeners();
   }
 

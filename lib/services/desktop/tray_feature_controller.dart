@@ -102,6 +102,9 @@ class TrayFeatureController {
 
   Future<void> init() async {
     await _panel?.init();
+    unawaited(
+      LiveSpeechController.cleanupStaleFiles(services.database.rootDirectory),
+    );
     _recordingChanged();
     _speechChanged();
     // The first secondary-engine boot is the slow part of opening a tray
@@ -490,12 +493,7 @@ class TrayFeatureController {
       title: '笔记已生成',
       body: '《${result.title}》已保存到 OpenNote',
     );
-    if (tempPath.isNotEmpty) {
-      try {
-        final file = File(tempPath);
-        if (await file.exists()) await file.delete();
-      } catch (_) {}
-    }
+    // LiveSpeechController deletes the temp file after this callback returns.
     _push('snapshot', snapshot());
   }
 
@@ -541,6 +539,7 @@ class TrayFeatureController {
     }
     final speechText = await speech.stopForQuit();
     if (speechText.trim().isNotEmpty) {
+      var preserved = false;
       try {
         final note = await services.noteService.create(
           title: '实时转录（退出时保存）',
@@ -557,6 +556,7 @@ class TrayFeatureController {
             mimeType: 'text/markdown',
           );
         }
+        preserved = true;
       } catch (error) {
         AppLogger.instance.warn(
           'tray',
@@ -564,6 +564,11 @@ class TrayFeatureController {
           error: error,
         );
       }
+      // Keep the file if saving failed, so the text still has a recovery
+      // artifact on disk. Delete it only after the note has its own copy.
+      if (preserved) await speech.discardTempFile();
+    } else {
+      await speech.discardTempFile();
     }
   }
 
