@@ -256,18 +256,14 @@ class MediaImportService {
     onProgress?.call(
       const MediaProgress(stage: 'extract', message: '正在提取音频…', fraction: 0.1),
     );
-    await _run(ffmpeg, [
-      '-y',
-      '-i',
-      source.path,
-      '-ar',
-      '16000',
-      '-ac',
-      '1',
-      '-c:a',
-      'pcm_s16le',
-      wav.path,
-    ], cancellationToken: cancellationToken);
+    await _extractAudio(
+      ffmpeg: ffmpeg,
+      input: source,
+      wav: wav,
+      totalDuration: probe.duration,
+      cancellationToken: cancellationToken,
+      onProgress: onProgress,
+    );
     AppLogger.instance.info(
       'media',
       'Audio extracted',
@@ -425,18 +421,14 @@ class MediaImportService {
     onProgress?.call(
       const MediaProgress(stage: 'extract', message: '正在提取音频…', fraction: 0.1),
     );
-    await _run(ffmpeg, [
-      '-y',
-      '-i',
-      copied.path,
-      '-ar',
-      '16000',
-      '-ac',
-      '1',
-      '-c:a',
-      'pcm_s16le',
-      wav.path,
-    ], cancellationToken: cancellationToken);
+    await _extractAudio(
+      ffmpeg: ffmpeg,
+      input: copied,
+      wav: wav,
+      totalDuration: null,
+      cancellationToken: cancellationToken,
+      onProgress: onProgress,
+    );
     AppLogger.instance.info(
       'media',
       'Audio extracted',
@@ -584,6 +576,64 @@ class MediaImportService {
     return candidates.isEmpty ? null : candidates.first;
   }
 
+  /// Extracts 16 kHz mono PCM while reporting progress. ffmpeg's `-progress`
+  /// stream reports microseconds, which is converted to a percentage when the
+  /// total duration is known (URL imports) or to elapsed seconds otherwise.
+  Future<void> _extractAudio({
+    required String ffmpeg,
+    required File input,
+    required File wav,
+    required Duration? totalDuration,
+    CancellationToken? cancellationToken,
+    void Function(MediaProgress progress)? onProgress,
+  }) async {
+    final totalUs = (totalDuration?.inMicroseconds ?? 0);
+    await _run(
+      ffmpeg,
+      [
+        '-y',
+        '-progress',
+        'pipe:1',
+        '-nostats',
+        '-i',
+        input.path,
+        '-ar',
+        '16000',
+        '-ac',
+        '1',
+        '-c:a',
+        'pcm_s16le',
+        wav.path,
+      ],
+      onProgress: (line) {
+        final match = RegExp(
+          r'out_time_(?:us|ms)=(\d+)',
+        ).firstMatch(line);
+        if (match == null) return;
+        final us = int.tryParse(match.group(1)!) ?? 0;
+        if (totalUs > 0) {
+          final fraction = (us / totalUs).clamp(0.0, 1.0);
+          onProgress?.call(
+            MediaProgress(
+              stage: 'extract',
+              message:
+                  '正在提取音频… ${(fraction * 100).toStringAsFixed(0)}%',
+              fraction: fraction,
+            ),
+          );
+        } else {
+          onProgress?.call(
+            MediaProgress(
+              stage: 'extract',
+              message: '正在提取音频… ${(us / 1000000).toStringAsFixed(0)}s',
+            ),
+          );
+        }
+      },
+      cancellationToken: cancellationToken,
+    );
+  }
+
   Future<void> _run(
     String executable,
     List<String> args, {
@@ -657,6 +707,7 @@ class MediaImportService {
       '-oj',
       '-of',
       prefix,
+      '-pp',
       '-np',
       '-l',
       language,

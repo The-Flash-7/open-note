@@ -207,10 +207,8 @@ class AppDelegate: FlutterAppDelegate, UNUserNotificationCenterDelegate {
     case .denied:
       return "denied"
     default:
-      if #available(macOS 14.0, *) {
-        return status == .fullAccess || status == .writeOnly ? "granted" : "denied"
-      }
-      return status == .authorized ? "granted" : "denied"
+      // Deployment target is macOS 14, so only the modern access levels exist.
+      return status == .fullAccess || status == .writeOnly ? "granted" : "denied"
     }
   }
 

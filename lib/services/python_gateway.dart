@@ -212,7 +212,10 @@ class PythonGateway extends ChangeNotifier {
   String _randomToken() {
     final random = math.Random.secure();
     final bytes = List<int>.generate(32, (_) => random.nextInt(256));
-    return base64UrlEncode(bytes);
+    // base64url can start with '-', which argparse reads as the next option and
+    // rejects with "argument --token: expected one argument". Hex is always
+    // safe and still 256 bits of entropy.
+    return bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
   }
 
   Future<bool> _healthy() async {

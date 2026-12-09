@@ -49,6 +49,19 @@ class TrayService with TrayListener {
   static const _realtimeIconAsset = 'assets/images/tray/tray_realtime.png';
   static const _realtimeActiveIconAsset =
       'assets/images/tray/tray_realtime_active.png';
+  // Menu bar art has to follow the system appearance. A colored icon with a
+  // white background disappears on a light menu bar, so macOS gets template
+  // images (alpha mask, drawn black or white by the system).
+  static const _templateIconAsset =
+      'assets/images/tray/tray_icon_template.png';
+  static const _templateRecordingIconAsset =
+      'assets/images/tray/tray_recording_template.png';
+  static const _templateRecordingActiveIconAsset =
+      'assets/images/tray/tray_recording_active_template.png';
+  static const _templateRealtimeIconAsset =
+      'assets/images/tray/tray_realtime_template.png';
+  static const _templateRealtimeActiveIconAsset =
+      'assets/images/tray/tray_realtime_active_template.png';
   // Windows' LoadImage only understands .ico. Passing a PNG here leaves
   // NOTIFYICONDATA with a null HICON, so the process runs but no icon shows.
   static const _windowsIconAsset = 'assets/images/tray/tray_icon.ico';
@@ -91,7 +104,16 @@ class TrayService with TrayListener {
         showDot ? _realtimeActiveIconAsset : _realtimeIconAsset,
     };
     if (Platform.isMacOS) {
-      await trayManager.setIcon(macAsset, isTemplate: false, iconSize: 19);
+      final template = switch (activity) {
+        _TrayActivity.idle => _templateIconAsset,
+        _TrayActivity.recording =>
+          showDot
+              ? _templateRecordingActiveIconAsset
+              : _templateRecordingIconAsset,
+        _TrayActivity.realtime =>
+          showDot ? _templateRealtimeActiveIconAsset : _templateRealtimeIconAsset,
+      };
+      await trayManager.setIcon(template, isTemplate: true, iconSize: 19);
       return;
     }
     final asset = Platform.isWindows

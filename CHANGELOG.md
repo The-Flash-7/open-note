@@ -28,6 +28,10 @@
 ### 桌面
 
 - **托盘面板初始化更稳。** 面板窗口重建时通道重复注册不再抛未捕获异常，改为记录一条 WARN，避免连带影响托盘交互。
+- **修复本地引擎偶发启动失败。** 引擎 token 原先用 base64url 生成，约有 1/64 的概率以 `-` 开头，被 Python argparse 当成选项，报 `argument --token: expected one argument`；现在改用十六进制，彻底避开这个概率。
+- **macOS 菜单栏图标改为模板图。** 原来使用的是带白色底的应用图标且 `isTemplate: false`，在浅色菜单栏上几乎不可见；现在用 alpha 模板图，跟随系统明暗自动反色。
+- **音频提取与转录显示进度。** 提取改用 `ffmpeg -progress` 解析 `out_time`，转录加上 whisper.cpp 的 `-pp` 并解析 `progress = N%`；之前「正在提取音频…」没有百分比、转录阶段完全看不到进度。
+- **消除 macOS 14 日历权限弃用警告。** 部署目标已是 14.0，移除 `EKAuthorizationStatus.authorized` 的旧分支。
 
 ## 3.2.31 — 模型下载容错与诊断日志
 
