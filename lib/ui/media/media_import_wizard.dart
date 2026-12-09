@@ -236,6 +236,50 @@ class _MediaImportDialogState extends State<MediaImportDialog> {
     }
   }
 
+  Future<void> _installCudaFromFile() async {
+    final picked = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: ['zip'],
+    );
+    final path = picked?.path;
+    if (path == null) return;
+    final tools = AppScope.servicesOf(context).mediaTools;
+    setState(() {
+      _installingTools = true;
+      _error = null;
+    });
+    try {
+      await tools.installCudaPackFromFile(
+        File(path),
+        onProgress: (progress) {
+          if (mounted) {
+            setState(() {
+              _progress = progress;
+              _progressValue = progress.fraction;
+            });
+          }
+        },
+      );
+      await _refreshTools(force: true);
+    } catch (error, stack) {
+      AppLogger.instance.error(
+        'media-import',
+        'CUDA pack install from file failed',
+        error: error,
+        stackTrace: stack,
+      );
+      if (mounted) setState(() => _error = 'CUDA 加速包安装失败：$error');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _installingTools = false;
+          _progress = null;
+          _progressValue = null;
+        });
+      }
+    }
+  }
+
   Future<void> _toggleCuda({required bool install}) async {
     final tools = AppScope.servicesOf(context).mediaTools;
     setState(() {
@@ -693,13 +737,18 @@ class _MediaImportDialogState extends State<MediaImportDialog> {
                       ),
                     ),
                   ),
-                  if (_nvidia!.supportsCuda12)
+                  if (_nvidia!.supportsCuda12) ...[
+                    TextButton(
+                      onPressed: _installingTools ? null : _installCudaFromFile,
+                      child: const Text('从文件…'),
+                    ),
                     TextButton(
                       onPressed: _installingTools
                           ? null
                           : () => _toggleCuda(install: !cudaDownloaded),
                       child: Text(cudaDownloaded ? '移除' : '下载'),
                     ),
+                  ],
                 ],
               ),
             ),

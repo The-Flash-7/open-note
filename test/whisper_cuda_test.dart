@@ -5,7 +5,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:path/path.dart' as p;
+
 import 'package:open_note/core/app_info.dart';
+import 'package:open_note/domain/app_settings.dart';
+import 'package:open_note/services/media/media_tool_manager.dart';
 import 'package:open_note/services/media/whisper_cuda.dart';
 
 void main() {
@@ -41,5 +45,21 @@ void main() {
   test('GPU detection is a no-op outside Windows', () async {
     if (Platform.isWindows) return;
     expect(await WhisperCuda.detectGpu(), isNull);
+  });
+
+  test('local CUDA install is rejected outside Windows', () async {
+    if (Platform.isWindows) return;
+    final dir = await Directory.systemTemp.createTemp('opennote_cuda_test');
+    addTearDown(() => dir.delete(recursive: true));
+    final manager = MediaToolManager(
+      rootDirectory: dir,
+      settings: () => const AppSettings(),
+    );
+    final archive = File(p.join(dir.path, 'cuda.zip'))
+      ..writeAsBytesSync([0x50]);
+    await expectLater(
+      manager.installCudaPackFromFile(archive),
+      throwsA(isA<StateError>()),
+    );
   });
 }

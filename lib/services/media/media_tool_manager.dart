@@ -963,22 +963,7 @@ class MediaToolManager {
       try {
         await destination.parent.create(recursive: true);
         final temp = File('${destination.path}.part');
-        await _dio.download(
-          url,
-          temp.path,
-          onReceiveProgress: (received, total) {
-            if (total > 0) {
-              onProgress?.call(
-                MediaProgress(
-                  stage: 'download',
-                  message:
-                      '下载 $label… ${(received / total * 100).toStringAsFixed(0)}%',
-                  fraction: (received / total).clamp(0, 1),
-                ),
-              );
-            }
-          },
-        );
+        await _downloadResumable(url, temp, label, onProgress);
         if (temp.existsSync()) {
           if (validate != null && !await validate(temp)) {
             await temp.delete();
@@ -1011,6 +996,86 @@ class MediaToolManager {
       }
     }
     throw StateError('$label 下载失败：$lastError');
+  }
+
+  /// Streams [url] into [temp], resuming from the existing bytes when the
+  /// server honours `Range`. Large assets (the CUDA pack is several hundred
+  /// megabytes) otherwise restart from zero after any network hiccup.
+  Future<void> _downloadResumable(
+    String url,
+    File temp,
+    String label,
+    void Function(MediaProgress progress)? onProgress,
+  ) async {
+    var existing = temp.existsSync() ? await temp.length() : 0;
+    var response = await _dio.get<ResponseBody>(
+      url,
+      options: Options(
+        responseType: ResponseType.stream,
+        followRedirects: true,
+        headers: {if (existing > 0) 'range': 'bytes=$existing-'},
+        receiveTimeout: const Duration(minutes: 30),
+      ),
+    );
+    if (response.statusCode == 416 && existing > 0) {
+      // The partial file no longer matches the remote asset; start over.
+      await temp.delete();
+      existing = 0;
+      response = await _dio.get<ResponseBody>(
+        url,
+        options: Options(
+          responseType: ResponseType.stream,
+          followRedirects: true,
+          receiveTimeout: const Duration(minutes: 30),
+        ),
+      );
+    }
+    final body = response.data;
+    if (body == null) throw StateError('$label 下载响应为空');
+
+    int? total;
+    if (response.statusCode == 206 && existing > 0) {
+      final range = response.headers.value('content-range');
+      final match = RegExp(r'/(\d+)\s*$').firstMatch(range ?? '');
+      total = int.tryParse(match?.group(1) ?? '');
+    } else {
+      existing = 0;
+      total = int.tryParse(
+        response.headers.value(Headers.contentLengthHeader) ?? '',
+      );
+    }
+
+    final sink = temp.openWrite(
+      mode: existing > 0 ? FileMode.append : FileMode.write,
+    );
+    var received = existing;
+    try {
+      await for (final chunk in body.stream) {
+        sink.add(chunk);
+        received += chunk.length;
+        if (total != null && total > 0) {
+          onProgress?.call(
+            MediaProgress(
+              stage: 'download',
+              message:
+                  '下载 $label… ${(received / total * 100).toStringAsFixed(0)}%',
+              fraction: (received / total).clamp(0, 1),
+            ),
+          );
+        } else {
+          onProgress?.call(
+            MediaProgress(
+              stage: 'download',
+              message:
+                  '下载 $label… ${(received / 1048576).toStringAsFixed(1)} MB',
+            ),
+          );
+        }
+      }
+      await sink.flush();
+    } finally {
+      await sink.close();
+    }
   }
 
   List<String> _mirrors(String directUrl) {
@@ -1392,9 +1457,6 @@ class MediaToolManager {
       throw StateError('未检测到 NVIDIA 显卡');
     }
     final zip = File(p.join(toolsDirectory.path, 'whisper_cuda.tmp.zip'));
-    final staging = Directory(
-      p.join(toolsDirectory.path, 'whisper_cuda_extract.tmp'),
-    );
     try {
       onProgress?.call(
         const MediaProgress(
@@ -1411,6 +1473,60 @@ class MediaToolManager {
         allowMirror: true,
         validate: _looksLikeZip,
       );
+      await _installCudaArchive(zip, onProgress: onProgress);
+      AppLogger.instance.info(
+        'media-tools',
+        'CUDA pack installed',
+        data: {'gpu': gpu.name, 'driver': gpu.driverVersion},
+      );
+      return _tools[MediaTool.whisper]!;
+    } finally {
+      try {
+        if (zip.existsSync()) await zip.delete();
+      } catch (_) {}
+    }
+  }
+
+  /// Installs a CUDA pack the user downloaded by other means (mirror, shared
+  /// drive, manual GitHub download). The archive is validated before anything
+  /// is replaced, so a wrong file never breaks a working CPU setup.
+  Future<MediaToolInfo> installCudaPackFromFile(
+    File archive, {
+    void Function(MediaProgress progress)? onProgress,
+  }) async {
+    if (!Platform.isWindows) {
+      throw StateError('CUDA 加速包仅支持 Windows');
+    }
+    if (!archive.existsSync()) {
+      throw StateError('找不到 CUDA 加速包文件');
+    }
+    if (!await _looksLikeZip(archive)) {
+      throw StateError('所选文件不是有效的 CUDA 加速包（ZIP）');
+    }
+    onProgress?.call(
+      const MediaProgress(
+        stage: 'cuda',
+        message: '正在校验本地 CUDA 加速包…',
+        fraction: 0.1,
+      ),
+    );
+    await _installCudaArchive(archive, onProgress: onProgress);
+    AppLogger.instance.info(
+      'media-tools',
+      'CUDA pack installed from local file',
+      data: {'path': archive.path},
+    );
+    return _tools[MediaTool.whisper]!;
+  }
+
+  Future<void> _installCudaArchive(
+    File zip, {
+    void Function(MediaProgress progress)? onProgress,
+  }) async {
+    final staging = Directory(
+      p.join(toolsDirectory.path, 'whisper_cuda_extract.tmp'),
+    );
+    try {
       if (await staging.exists()) await staging.delete(recursive: true);
       await staging.create(recursive: true);
       final archive = ZipDecoder().decodeBytes(await zip.readAsBytes());
@@ -1421,6 +1537,20 @@ class MediaToolManager {
       if (binary == null) {
         throw StateError('CUDA 加速包缺少 whisper-cli');
       }
+      final hasCudaRuntime = staging
+          .listSync(recursive: true)
+          .whereType<File>()
+          .any((file) => p.basename(file.path).startsWith('cudart64_'));
+      if (!hasCudaRuntime) {
+        throw StateError('这不是 CUDA 加速包（缺少 cudart64 运行库）');
+      }
+      onProgress?.call(
+        const MediaProgress(
+          stage: 'cuda',
+          message: '正在启用 CUDA 加速…',
+          fraction: 0.9,
+        ),
+      );
       if (await cudaDirectory.exists()) {
         await cudaDirectory.delete(recursive: true);
       }
@@ -1433,11 +1563,6 @@ class MediaToolManager {
       if (!cudaInstalled) {
         throw StateError('CUDA 加速包解压后缺少 whisper-cli.exe');
       }
-      AppLogger.instance.info(
-        'media-tools',
-        'CUDA pack installed',
-        data: {'gpu': gpu.name, 'driver': gpu.driverVersion},
-      );
       _tools[MediaTool.whisper] = await _detect(MediaTool.whisper);
       onProgress?.call(
         const MediaProgress(
@@ -1446,11 +1571,7 @@ class MediaToolManager {
           fraction: 1,
         ),
       );
-      return _tools[MediaTool.whisper]!;
     } finally {
-      try {
-        if (zip.existsSync()) await zip.delete();
-      } catch (_) {}
       try {
         if (await staging.exists()) await staging.delete(recursive: true);
       } catch (_) {}
