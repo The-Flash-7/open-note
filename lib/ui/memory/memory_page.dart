@@ -290,10 +290,16 @@ class _MemoryPageState extends State<MemoryPage> implements SectionRefreshable {
   Future<void> _findDuplicates() async {
     if (_findingDuplicates) return;
     final services = AppScope.servicesOf(context);
-    if (!services.python.isRunning) {
+    final mode = services.settings.settings.embeddingMode;
+    final available = mode == 'local'
+        ? services.python.isRunning
+        : mode == 'remote' && services.embeddingClient.remoteAvailable;
+    if (!available) {
       AppToast.show(
         context,
-        '查重需要本地嵌入模型，请先在设置中启用并等待引擎启动',
+        mode == 'off'
+            ? '查重需要嵌入模型，请先在 设置 → 检索 中启用'
+            : '嵌入模型还没就绪，请等本地引擎启动后再试',
         type: AppToastType.warning,
       );
       return;
