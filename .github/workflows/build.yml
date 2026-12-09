@@ -223,8 +223,10 @@ jobs:
         uses: Jimver/cuda-toolkit@v0.2.20
         with:
           cuda: '12.4.0'
-          method: network
-          sub-packages: '["nvcc","cudart","cublas","nvrtc"]'
+          # `network` installs only the parts named in sub-packages and left
+          # cublas.lib out, so CMake generated "target CUDA::cublas not found".
+          # The local installer is bigger but always complete.
+          method: local
           # `cache` is not an input of this action; the cache knobs are
           # use-github-cache / use-local-cache. Passing the old name produced
           # "Unexpected input(s) 'cache'" and no cache at all.
@@ -242,6 +244,13 @@ jobs:
           }
           Write-Host "CUDA_PATH=$cuda"
           & (Join-Path $cuda 'bin\nvcc.exe') --version
+          # ggml-cuda links CUDA::cublas, which needs the development lib.
+          $libs = Join-Path $cuda 'lib\x64'
+          Get-ChildItem (Join-Path $libs 'cublas*.lib') -ErrorAction SilentlyContinue |
+            ForEach-Object { Write-Host "  $($_.Name)" }
+          if (-not (Test-Path (Join-Path $libs 'cublas.lib'))) {
+            Write-Host "::warning::cublas.lib missing under $libs; the CUDA pack build will likely fail"
+          }
           "CUDA_PATH=$cuda" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Setup MSVC environment
