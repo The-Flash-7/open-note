@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_note/domain/app_release.dart';
@@ -208,6 +209,147 @@ void main() {
 
       await service.openInstaller(path);
       expect(openedPath, path);
+    });
+  });
+
+  group('mirror fallback', () {
+    late HttpServer mirror;
+    late Directory temp;
+    late Uint8List installer;
+
+    Future<void> serve(HttpRequest request) async {
+      final path = request.uri.path;
+      if (path.endsWith('/releases')) {
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(
+          jsonEncode([
+            {
+              'tag_name': 'v9.9.9',
+              'name': 'OpenNote 9.9.9',
+              'body': '',
+              'html_url': 'https://github.com/x/y/releases/tag/v9.9.9',
+              'published_at': '2026-12-02T10:00:00Z',
+              'assets': [
+                {
+                  'name': 'OpenNote-v9.9.9-mac_arm64.dmg',
+                  'browser_download_url':
+                      'http://${mirror.address.host}:${mirror.port}/download/installer.dmg',
+                  'size': installer.length,
+                  'digest': 'sha256:${sha256.convert(installer)}',
+                },
+              ],
+            },
+          ]),
+        );
+        await request.response.close();
+        return;
+      }
+      if (path.contains('installer.dmg')) {
+        final range = request.headers.value('range');
+        final start = range == null
+            ? 0
+            : int.tryParse(
+                    RegExp(r'bytes=(\d+)-').firstMatch(range)?.group(1) ?? '',
+                  ) ??
+                  0;
+        final body = installer.sublist(start);
+        request.response.statusCode = start > 0
+            ? HttpStatus.partialContent
+            : HttpStatus.ok;
+        if (start > 0) {
+          request.response.headers.set(
+            'content-range',
+            'bytes $start-${installer.length - 1}/${installer.length}',
+          );
+        }
+        request.response.headers.contentType = ContentType(
+          'application',
+          'octet-stream',
+        );
+        request.response.headers.contentLength = body.length;
+        request.response.add(body);
+        await request.response.close();
+        return;
+      }
+      request.response.statusCode = HttpStatus.notFound;
+      await request.response.close();
+    }
+
+    setUp(() async {
+      temp = await Directory.systemTemp.createTemp('opennote-mirror-test-');
+      installer = Uint8List(1024 * 1024 + 11);
+      for (var index = 0; index < installer.length; index++) {
+        installer[index] = (index * 7) % 251;
+      }
+      mirror = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      mirror.listen(serve);
+    });
+
+    tearDown(() async {
+      await mirror.close(force: true);
+      await temp.delete(recursive: true);
+    });
+
+    UpdateService build(String mirrorPrefix) => UpdateService(
+      dio: Dio(BaseOptions(connectTimeout: const Duration(seconds: 2))),
+      releasesUri: Uri.parse('http://127.0.0.1:1/releases'),
+      releaseMirrors: [mirrorPrefix],
+      downloadMirrors: [mirrorPrefix],
+      assetExtension: 'dmg',
+      assetKeywords: const ['mac', 'arm64'],
+      downloadsDirectory: () async => temp,
+    );
+
+    test(
+      'checks releases through a mirror when GitHub is unreachable',
+      () async {
+        final service = build('http://${mirror.address.host}:${mirror.port}/');
+        final release = await service.checkForUpdate();
+        expect(release, isNotNull);
+        expect(release!.version, '9.9.9');
+        expect(release.assetDigest.length, 64);
+      },
+    );
+
+    test('resumes a partial installer instead of restarting', () async {
+      final service = build('http://${mirror.address.host}:${mirror.port}/');
+      final release = await service.checkForUpdate();
+      final partial = File('${temp.path}/${release!.assetName}.part');
+      await partial.writeAsBytes(installer.sublist(0, 300 * 1024));
+
+      final path = await service.download(release);
+      expect(await File(path).length(), installer.length);
+      expect(await File(path).readAsBytes(), installer);
+    });
+
+    test('rejects an installer whose SHA-256 does not match', () async {
+      final service = build('http://${mirror.address.host}:${mirror.port}/');
+      final release = await service.checkForUpdate();
+      final tampered = AppRelease(
+        version: release!.version,
+        name: release.name,
+        notes: release.notes,
+        htmlUrl: release.htmlUrl,
+        publishedAt: release.publishedAt,
+        assetName: release.assetName,
+        downloadUrl: release.downloadUrl,
+        assetSize: release.assetSize,
+        assetDigest: 'a' * 64,
+      );
+      await expectLater(
+        service.download(tampered),
+        throwsA(
+          isA<UpdateException>().having(
+            (error) => error.message,
+            'message',
+            '安装包校验失败',
+          ),
+        ),
+      );
+      expect(
+        await File('${temp.path}/${tampered.assetName}').exists(),
+        isFalse,
+      );
     });
   });
 }

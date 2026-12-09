@@ -12,6 +12,7 @@ class AppRelease {
     this.assetName = '',
     this.downloadUrl = '',
     this.assetSize = 0,
+    this.assetDigest = '',
   });
 
   /// Version without the leading `v`, for example `3.1.0`.
@@ -25,6 +26,11 @@ class AppRelease {
   final String assetName;
   final String downloadUrl;
   final int assetSize;
+
+  /// Lower-case hex SHA-256 of the matched asset, empty when GitHub does not
+  /// publish one. Mirrors can be third-party, so this is the only thing that
+  /// proves the bytes are the ones the release published.
+  final String assetDigest;
 
   bool get hasInstaller => downloadUrl.isNotEmpty && assetName.isNotEmpty;
 
@@ -61,7 +67,16 @@ class AppRelease {
       assetName: (asset?['name'] ?? '').toString(),
       downloadUrl: (asset?['browser_download_url'] ?? '').toString(),
       assetSize: (asset?['size'] as num?)?.toInt() ?? 0,
+      assetDigest: _digest(asset?['digest']),
     );
+  }
+
+  /// `digest` looks like `sha256:abcdef…`; anything else is ignored.
+  static String _digest(Object? raw) {
+    final value = (raw ?? '').toString().trim().toLowerCase();
+    if (!value.startsWith('sha256:')) return '';
+    final hex = value.substring(7);
+    return RegExp(r'^[0-9a-f]{64}$').hasMatch(hex) ? hex : '';
   }
 
   /// Prefer an asset whose name contains every platform/architecture keyword.
