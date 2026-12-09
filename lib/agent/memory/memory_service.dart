@@ -9,6 +9,7 @@ import '../../ai/ai_client.dart';
 import '../../ai/models.dart';
 import '../../core/event_bus.dart';
 import '../../core/json.dart';
+import '../../core/logger.dart';
 import '../../core/text_tools.dart';
 import '../../data/database/memory_dao.dart';
 import '../../domain/chunk.dart';
@@ -415,10 +416,11 @@ class MemoryService {
     if (memories.isEmpty) return null;
     final ai = aiClient?.call();
     if (ai == null) return null;
+    final model = ai.config.fastModel ?? ai.config.defaultModel;
     try {
       final response = await ai.complete(
         AiRequest(
-          model: ai.config.fastModel ?? ai.config.defaultModel,
+          model: model,
           messages: [
             const AiMessage(
               role: AiRole.system,
@@ -434,12 +436,27 @@ class MemoryService {
           tools: const [],
           toolChoice: AiToolChoice.none,
           temperature: 0.2,
-          maxOutputTokens: 260,
+          // A reasoning endpoint spends the budget on thinking first; a small
+          // fixed value comes back with empty text (the compactor hit the same
+          // wall). Ask for what the model actually has.
+          maxOutputTokens: ai.config.maxOutputFor(model),
         ),
       );
       final text = response.text.trim();
+      if (text.isEmpty) {
+        AppLogger.instance.warn(
+          'memory',
+          'Memory merge rewrite returned no text',
+        );
+      }
       return text.isEmpty ? null : text;
-    } catch (_) {
+    } catch (error, stack) {
+      AppLogger.instance.warn(
+        'memory',
+        'Memory merge rewrite failed',
+        error: error,
+        stackTrace: stack,
+      );
       return null;
     }
   }

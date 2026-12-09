@@ -688,6 +688,8 @@ class _DuplicateDialogState extends State<_DuplicateDialog> {
   ];
   late final List<_DuplicateDraft> _drafts = [..._all];
   bool _busy = false;
+  int _rewriteDone = 0;
+  int _rewriteTotal = 0;
 
   @override
   void dispose() {
@@ -774,20 +776,88 @@ class _DuplicateDialogState extends State<_DuplicateDialog> {
     }
   }
 
+  /// Rewrites every group in one pass, three at a time so a 16-group dialog
+  /// does not take a minute per rewrite round trip.
+  Future<void> _rewriteAll() async {
+    if (_busy || _drafts.isEmpty) return;
+    final services = AppScope.servicesOf(context);
+    setState(() {
+      _busy = true;
+      _rewriteDone = 0;
+      _rewriteTotal = _drafts.length;
+    });
+    final pending = [..._drafts];
+    var failures = 0;
+    Future<void> worker() async {
+      while (pending.isNotEmpty) {
+        final draft = pending.removeAt(0);
+        final text = await services.memoryService.rewriteMergedContent(
+          draft.group.memories,
+        );
+        if (!mounted) return;
+        if (text == null) {
+          failures++;
+          continue;
+        }
+        setState(() {
+          draft.content.text = text;
+          _rewriteDone++;
+        });
+      }
+    }
+
+    try {
+      await Future.wait([for (var i = 0; i < 3; i++) worker()]);
+      if (!mounted) return;
+      if (failures == _rewriteTotal) {
+        AppToast.show(context, '模型暂不可用，已保留去重拼接稿', type: AppToastType.warning);
+      } else if (failures > 0) {
+        AppToast.show(
+          context,
+          '已重写 $_rewriteDone 组，$failures 组失败',
+          type: AppToastType.warning,
+        );
+      } else {
+        AppToast.show(
+          context,
+          '已重写 $_rewriteDone 组',
+          type: AppToastType.success,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _rewriteDone = 0;
+          _rewriteTotal = 0;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     return AppDialog(
       title: '查找重复记忆',
-      description: '这些记忆说的是同一件事，只是措辞不同。选一条保留，其余会被归档。',
+      description: '这些记忆说的是同一件事，只是措辞不同。先「重写」把重复表述合成一段，再选一条保留合并，其余会被归档。',
       maxWidth: 720,
       actions: [
         TextButton(
           onPressed: _busy ? null : () => Navigator.of(context).pop(),
           child: const Text('稍后处理'),
         ),
+        FilledButton.tonalIcon(
+          onPressed: _busy ? null : _rewriteAll,
+          icon: const Icon(Icons.auto_fix_high_rounded, size: 16),
+          label: Text(
+            _rewriteTotal > 0
+                ? '重写中 $_rewriteDone/$_rewriteTotal'
+                : '全部重写（${_drafts.length} 组）',
+          ),
+        ),
         if (_drafts.length > 1)
-          FilledButton(
+          OutlinedButton(
             onPressed: _busy ? null : _mergeAll,
             child: Text('全部合并（${_drafts.length} 组）'),
           ),
@@ -797,7 +867,9 @@ class _DuplicateDialogState extends State<_DuplicateDialog> {
         children: [
           for (final draft in _drafts)
             Padding(
-              padding: const EdgeInsets.only(bottom: 12),
+              // The 4px inset keeps the card border off the scroll view's clip
+              // edge: flush against it the right border is clipped to nothing.
+              padding: const EdgeInsets.only(bottom: 12, right: 4),
               child: Container(
                 padding: const EdgeInsets.fromLTRB(14, 10, 12, 12),
                 decoration: BoxDecoration(
@@ -838,7 +910,7 @@ class _DuplicateDialogState extends State<_DuplicateDialog> {
                                 ?.copyWith(color: palette.textTertiary),
                           ),
                         ),
-                        TextButton.icon(
+                        FilledButton.tonalIcon(
                           onPressed: _busy ? null : () => _rewrite(draft),
                           icon: const Icon(
                             Icons.auto_fix_high_rounded,
@@ -846,8 +918,8 @@ class _DuplicateDialogState extends State<_DuplicateDialog> {
                           ),
                           label: const Text('重写'),
                         ),
-                        const SizedBox(width: 4),
-                        FilledButton.tonal(
+                        const SizedBox(width: 6),
+                        OutlinedButton(
                           onPressed: _busy ? null : () => _merge(draft),
                           child: const Text('合并这组'),
                         ),
