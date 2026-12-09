@@ -1,9 +1,12 @@
 // Copyright (c) 2026 litongshuai
 // SPDX-License-Identifier: Apache-2.0
 
+import 'dart:typed_data';
+
 import 'package:sqflite/sqflite.dart';
 
 import '../../core/json.dart';
+import '../../domain/chunk.dart';
 import '../../domain/memory.dart';
 import 'app_database.dart';
 
@@ -146,10 +149,59 @@ class MemoryDao {
 
   Future<void> delete(String id) async {
     await _db.delete('memories', where: 'id = ?', whereArgs: [id]);
+    await deleteVectors([id]);
   }
 
   Future<void> clear() async {
     await _db.delete('memories');
+    await clearVectors();
+  }
+
+  /// Stores the embedding used for semantic dedup. Kept in its own table so
+  /// `query('memories')` (the per-turn recall path) never decodes blobs.
+  Future<void> saveVector(String id, List<double> vector, String model) async {
+    final bytes = EmbeddingBlob.encode(vector);
+    if (bytes == null) return;
+    await _db.insert('memory_vectors', {
+      'memory_id': id,
+      'model': model,
+      'dim': vector.length,
+      'vector': bytes,
+      'updated_at': DateTime.now().millisecondsSinceEpoch,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<Map<String, List<double>>> vectors() async {
+    final rows = await _db.query('memory_vectors');
+    final result = <String, List<double>>{};
+    for (final row in rows) {
+      final bytes = row['vector'];
+      if (bytes is! Uint8List || bytes.isEmpty) continue;
+      try {
+        result[(row['memory_id'] ?? '').toString()] = EmbeddingBlob.decode(
+          bytes,
+        );
+      } catch (_) {
+        // A corrupt row only costs one re-embed.
+      }
+    }
+    return result;
+  }
+
+  Future<void> deleteVector(String id) => deleteVectors([id]);
+
+  Future<void> deleteVectors(Iterable<String> ids) async {
+    final list = ids.toList();
+    if (list.isEmpty) return;
+    await _db.delete(
+      'memory_vectors',
+      where: 'memory_id IN (${List.filled(list.length, '?').join(',')})',
+      whereArgs: list,
+    );
+  }
+
+  Future<void> clearVectors() async {
+    await _db.delete('memory_vectors');
   }
 
   Future<int> count({MemoryStatus? status}) async {

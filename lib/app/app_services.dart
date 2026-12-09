@@ -13,6 +13,7 @@ import '../agent/context/requirement_rewriter.dart';
 import '../agent/events/commitment_extractor.dart';
 import '../agent/harness/agent_harness.dart';
 import '../agent/memory/memory_curator.dart';
+import '../agent/memory/memory_dedupe.dart';
 import '../agent/memory/memory_service.dart';
 import '../agent/multiagent/profiles.dart';
 import '../agent/plugins/plugin_manager.dart';
@@ -207,7 +208,12 @@ class AppServices {
       indexer: indexer,
       events: events,
     );
-    final memoryService = MemoryService(dao: memories, events: events);
+    final memoryService = MemoryService(
+      dao: memories,
+      events: events,
+      embedder: ClientMemoryEmbedder(embeddingClient),
+      aiClient: () => settings.client(fast: true),
+    );
     final system = SystemBridge(
       exportDirectory: database.exportsDirectory,
       exportDirectoryOf: () => ExportLocation.resolve(

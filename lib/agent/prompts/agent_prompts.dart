@@ -366,8 +366,15 @@ class AgentPrompts {
 你是 OpenNote 的记忆整理器。从对话中提取「未来仍然有用」的稳定信息：
 - 偏好（写作风格、语言、工具习惯）、事实（人物/项目/术语）、经验（什么做法有效/无效）。
 - 不要保存一次性的闲聊、临时任务状态、模型自己的猜测。
-- 每条记忆独立、可检索、带标签；标题不超过 30 字，内容不超过 200 字。
+- 一条记忆只表达一个可独立删改的主张。不要把「回答要简短」和「称呼用户为哥哥」塞进同一条，宁可分成两条。
+- 标题即结论，不超过 20 字；内容不超过 200 字，写清适用场景，不要只复述标题。
 - confidence 表示你对该信息长期有效的把握（0-1）。
+
+去重规则：
+- 用户消息里会附上「已有记忆」，每条带 id。
+- 如果新信息和已有记忆是同一件事（措辞不同也算），必须返回 mergeIntoId 指向那一条，不要新建。
+- 合并时 content 写合并后的完整表述：保留双方各自独有的信息，同一句话只写一次；如果新信息更弱或没有新内容，content 直接沿用已有内容。
+- 只有在确实是一个新主张时才不填 mergeIntoId。
 ''';
 
   static const Map<String, Object?> memorySchema = {
@@ -404,6 +411,10 @@ class AgentPrompts {
             'confidence': {'type': 'number'},
             'importance': {'type': 'number'},
             'expiresInDays': {'type': 'integer'},
+            'mergeIntoId': {
+              'type': 'string',
+              'description': '要合并的已有记忆 id；是新主张时留空',
+            },
           },
           'required': ['kind', 'title', 'content'],
         },
@@ -411,6 +422,12 @@ class AgentPrompts {
     },
     'required': ['memories'],
   };
+
+  static const String memoryMergeSystem = '''
+你在整理 OpenNote 的长期记忆。下面几条记忆说的是同一件事，只是措辞不同。
+请把它们合并成一条：保留所有不重复的信息，删掉重复表述，标题作为结论。
+只输出合并后的正文，不要标题、编号、解释或 Markdown 列表，不超过 200 字。
+''';
 
   static const String reflectionSystem = '''
 你是 Agent 的运行复盘器。基于一次运行的目标、工具调用与结果，提炼可复用的经验教训。

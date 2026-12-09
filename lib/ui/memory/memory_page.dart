@@ -6,6 +6,7 @@ import '../components/app_text.dart';
 import '../i18n/app_localizations.dart';
 
 import '../../app/app_scope.dart';
+import '../../agent/memory/memory_dedupe.dart';
 import '../../domain/memory.dart';
 import '../components/app_dialog.dart';
 import '../components/app_toast.dart';
@@ -28,6 +29,7 @@ class _MemoryPageState extends State<MemoryPage> implements SectionRefreshable {
   String _query = '';
   bool _loading = true;
   bool _inFlight = false;
+  bool _findingDuplicates = false;
 
   /// Only the very first load may blank the body: an empty list is a loaded
   /// state, not a reason to show the spinner again on every dependency change.
@@ -99,6 +101,18 @@ class _MemoryPageState extends State<MemoryPage> implements SectionRefreshable {
                     ],
                   ),
                 ),
+                OutlinedButton.icon(
+                  onPressed: _findingDuplicates ? null : _findDuplicates,
+                  icon: _findingDuplicates
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.content_copy_rounded, size: 16),
+                  label: const Text('查找重复'),
+                ),
+                const SizedBox(width: 8),
                 FilledButton.icon(
                   onPressed: _addMemory,
                   icon: const Icon(Icons.add_rounded, size: 17),
@@ -268,6 +282,38 @@ class _MemoryPageState extends State<MemoryPage> implements SectionRefreshable {
       importance: draft.importance,
     );
     await _load();
+  }
+
+  /// Groups active memories by embedding and lets the user fold each group
+  /// into one. Never merges silently: the whole point is that the user sees
+  /// what is being combined.
+  Future<void> _findDuplicates() async {
+    if (_findingDuplicates) return;
+    final services = AppScope.servicesOf(context);
+    if (!services.python.isRunning) {
+      AppToast.show(
+        context,
+        '查重需要本地嵌入模型，请先在设置中启用并等待引擎启动',
+        type: AppToastType.warning,
+      );
+      return;
+    }
+    setState(() => _findingDuplicates = true);
+    try {
+      final groups = await services.memoryService.duplicateGroups();
+      if (!mounted) return;
+      if (groups.isEmpty) {
+        AppToast.show(context, '没有发现重复记忆', type: AppToastType.success);
+        return;
+      }
+      await showDialog<void>(
+        context: context,
+        builder: (context) => _DuplicateDialog(groups: groups),
+      );
+      await _load(silent: true);
+    } finally {
+      if (mounted) setState(() => _findingDuplicates = false);
+    }
   }
 }
 
@@ -612,3 +658,294 @@ String _kindName(MemoryKind kind) => switch (kind) {
   MemoryKind.constraint => '约束',
   MemoryKind.profile => '画像',
 };
+
+/// Review sheet for semantic duplicates. Each group is one claim written a few
+/// different ways; the user picks which memory keeps the id, sees the merged
+/// text before it is written, and can ask the model to rewrite it.
+class _DuplicateDialog extends StatefulWidget {
+  const _DuplicateDialog({required this.groups});
+
+  final List<MemoryDuplicateGroup> groups;
+
+  @override
+  State<_DuplicateDialog> createState() => _DuplicateDialogState();
+}
+
+class _DuplicateDialogState extends State<_DuplicateDialog> {
+  late final List<_DuplicateDraft> _all = [
+    for (final group in widget.groups) _DuplicateDraft(group),
+  ];
+  late final List<_DuplicateDraft> _drafts = [..._all];
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    // Controllers of already-merged groups stay alive until the dialog closes:
+    // a widget that is disposed this frame may still hold the controller.
+    for (final draft in _all) {
+      draft.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _merge(_DuplicateDraft draft) async {
+    if (_busy) return;
+    final services = AppScope.servicesOf(context);
+    setState(() => _busy = true);
+    try {
+      final merged = await services.memoryService.merge(
+        keepId: draft.keepId,
+        mergedIds: draft.group.memories.map((m) => m.id),
+        content: draft.content.text,
+      );
+      if (!mounted) return;
+      if (merged == null) {
+        AppToast.show(context, '合并失败，请重试', type: AppToastType.error);
+        return;
+      }
+      setState(() {
+        _drafts.remove(draft);
+      });
+      AppToast.show(
+        context,
+        '已合并 ${draft.group.memories.length} 条记忆',
+        type: AppToastType.success,
+      );
+      if (_drafts.isEmpty && mounted) Navigator.of(context).pop();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _mergeAll() async {
+    if (_busy) return;
+    final services = AppScope.servicesOf(context);
+    setState(() => _busy = true);
+    var mergedGroups = 0;
+    try {
+      for (final draft in [..._drafts]) {
+        final merged = await services.memoryService.merge(
+          keepId: draft.keepId,
+          mergedIds: draft.group.memories.map((m) => m.id),
+          content: draft.content.text,
+        );
+        if (merged != null) mergedGroups++;
+      }
+      if (!mounted) return;
+      setState(_drafts.clear);
+      AppToast.show(
+        context,
+        '已合并 $mergedGroups 组重复记忆',
+        type: AppToastType.success,
+      );
+      if (mounted) Navigator.of(context).pop();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _rewrite(_DuplicateDraft draft) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final text = await AppScope.servicesOf(
+        context,
+      ).memoryService.rewriteMergedContent(draft.group.memories);
+      if (!mounted) return;
+      if (text == null) {
+        AppToast.show(context, '模型暂不可用，已保留去重拼接稿', type: AppToastType.warning);
+        return;
+      }
+      draft.content.text = text;
+      setState(() {});
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return AppDialog(
+      title: '查找重复记忆',
+      description: '这些记忆说的是同一件事，只是措辞不同。选一条保留，其余会被归档。',
+      maxWidth: 720,
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
+          child: const Text('稍后处理'),
+        ),
+        if (_drafts.length > 1)
+          FilledButton(
+            onPressed: _busy ? null : _mergeAll,
+            child: Text('全部合并（${_drafts.length} 组）'),
+          ),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final draft in _drafts)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(14, 10, 12, 12),
+                decoration: BoxDecoration(
+                  color: palette.surface,
+                  borderRadius: BorderRadius.circular(AppTokens.radiusMD),
+                  border: Border.all(color: palette.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: palette.brandSoft,
+                            borderRadius: BorderRadius.circular(
+                              AppTokens.radiusSM,
+                            ),
+                          ),
+                          child: Text(
+                            _kindName(draft.group.kind),
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: palette.brandStrong,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '${draft.group.memories.length} 条 · 点击行选择保留项',
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(color: palette.textTertiary),
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: _busy ? null : () => _rewrite(draft),
+                          icon: const Icon(
+                            Icons.auto_fix_high_rounded,
+                            size: 15,
+                          ),
+                          label: const Text('重写'),
+                        ),
+                        const SizedBox(width: 4),
+                        FilledButton.tonal(
+                          onPressed: _busy ? null : () => _merge(draft),
+                          child: const Text('合并这组'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    for (final memory in draft.group.memories)
+                      _DuplicateMember(
+                        memory: memory,
+                        keep: memory.id == draft.keepId,
+                        onTap: _busy
+                            ? null
+                            : () => setState(() => draft.keepId = memory.id),
+                      ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: draft.content,
+                      maxLines: 3,
+                      style: Theme.of(context).textTheme.bodySmall,
+                      decoration: InputDecoration(
+                        labelText: context.tr('合并后的内容'),
+                        alignLabelWithHint: true,
+                        isDense: true,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DuplicateMember extends StatelessWidget {
+  const _DuplicateMember({
+    required this.memory,
+    required this.keep,
+    required this.onTap,
+  });
+
+  final Memory memory;
+  final bool keep;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppTokens.radiusSM),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Icon(
+                keep
+                    ? Icons.radio_button_checked_rounded
+                    : Icons.radio_button_unchecked_rounded,
+                size: 15,
+                color: keep ? palette.brandStrong : palette.textTertiary,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    memory.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: keep ? palette.brandStrong : palette.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    memory.content,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DuplicateDraft {
+  _DuplicateDraft(this.group)
+    : keepId = group.recommended.id,
+      content = TextEditingController(
+        text: combineMemoryContent(group.memories.map((m) => m.content)),
+      );
+
+  final MemoryDuplicateGroup group;
+  String keepId;
+  final TextEditingController content;
+
+  void dispose() => content.dispose();
+}

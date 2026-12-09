@@ -63,6 +63,22 @@ class MemoryCurator {
       ..writeln('用户：${TextTools.truncate(userMessage, 1200)}')
       ..writeln('助手：${TextTools.truncate(assistantText, 1600)}');
 
+    // Showing the existing store is what stops the extractor from re-writing
+    // "call me 哥哥" / "answer in one sentence" every few sessions: it can only
+    // merge into what it can see. The list is ordered by current relevance so
+    // the block stays cheap.
+    final existing = await memory.promptCandidates();
+    final knownIds = {for (final memory in existing) memory.id};
+    if (existing.isNotEmpty) {
+      transcript.writeln('\n已有记忆（id｜类型｜标题：内容摘要）：');
+      for (final memory in existing) {
+        transcript.writeln(
+          '- ${memory.id}｜${memory.kind.name}｜${memory.title}：'
+          '${TextTools.truncate(memory.content, 80)}',
+        );
+      }
+    }
+
     try {
       final result = await ai.extractStructured(
         systemPrompt: AgentPrompts.memorySystem,
@@ -86,6 +102,7 @@ class MemoryCurator {
             .toDouble();
         if (confidence < 0.55) continue;
         final days = Json.asInt(item['expiresInDays']);
+        final mergeInto = (item['mergeIntoId'] ?? '').toString().trim();
         candidates.add(
           MemoryCandidate(
             layer: _layer((item['layer'] ?? 'semantic').toString()),
@@ -101,6 +118,9 @@ class MemoryCurator {
                 ? null
                 : DateTime.now().add(Duration(days: days)),
             reason: '自动整理',
+            // Only ids from the digest are trusted: a hallucinated id would
+            // otherwise update an unrelated memory.
+            mergeIntoId: knownIds.contains(mergeInto) ? mergeInto : null,
           ),
         );
         if (candidates.length >= 8) break;

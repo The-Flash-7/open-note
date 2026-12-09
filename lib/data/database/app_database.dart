@@ -27,7 +27,8 @@ class AppDatabase {
   final Directory _exportsDirectory;
   final bool _ftsAvailable;
 
-  static const int schemaVersion = 5;
+  /// 6: memories gained embeddings (`memory_vectors`) for semantic dedup.
+  static const int schemaVersion = 6;
   static AppDatabase? _instance;
 
   static AppDatabase get instance {
@@ -301,6 +302,18 @@ class AppDatabase {
         status TEXT DEFAULT 'active',
         scope TEXT DEFAULT 'global',
         meta TEXT
+      )
+    ''');
+
+    // One vector per memory, kept out of `memories` so the hot recall query
+    // never decodes blobs. Missing rows are backfilled lazily on first dedup.
+    batch.execute('''
+      CREATE TABLE IF NOT EXISTS memory_vectors (
+        memory_id TEXT PRIMARY KEY,
+        model TEXT,
+        dim INTEGER DEFAULT 0,
+        vector BLOB NOT NULL,
+        updated_at INTEGER
       )
     ''');
 

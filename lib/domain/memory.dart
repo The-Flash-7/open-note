@@ -185,6 +185,7 @@ class MemoryCandidate {
     this.scope = 'global',
     this.expiresAt,
     this.reason,
+    this.mergeIntoId,
   });
 
   final MemoryLayer layer;
@@ -197,6 +198,11 @@ class MemoryCandidate {
   final String scope;
   final DateTime? expiresAt;
   final String? reason;
+
+  /// Existing memory this candidate should be folded into instead of inserted.
+  /// Set by the extractor when it sees the same claim in the memory digest, so
+  /// wording changes cannot create a near-duplicate.
+  final String? mergeIntoId;
 }
 
 const _unset = Object();
