@@ -122,8 +122,12 @@ class UpdateService {
     throw failure ?? const UpdateException('暂时无法检查更新');
   }
 
-  /// Direct API first, then mirrors. Direct is fast when it works and mirrors
-  /// cost a request against gh-proxy's shared token, so it stays second.
+  /// Direct API first, then mirrors.
+  ///
+  /// A reachable api.github.com is the trusted path: the release JSON (and the
+  /// SHA-256 in it) comes straight from GitHub. Only users whose network
+  /// blocks GitHub fall through to the proxy, which keeps third-party mirrors
+  /// out of the trust path whenever it can be avoided.
   List<String> _releaseCandidates() {
     final direct = _releasesUri.toString();
     final mirrors = _releaseMirrorPrefixes ?? const <String>[];
@@ -131,7 +135,7 @@ class UpdateService {
         _releaseMirrorPrefixes == null && GithubMirrors.isApiUrl(_releasesUri)
         ? GithubMirrors.apiCandidates(_releasesUri)
         : [for (final prefix in mirrors) '$prefix$direct'];
-    return [...proxied, direct];
+    return [direct, ...proxied];
   }
 
   AppRelease? _newestRelease(List data) {
@@ -255,6 +259,8 @@ class UpdateService {
     final proxied = mirrors != null
         ? [for (final prefix in mirrors) '$prefix$direct']
         : GithubMirrors.downloadCandidates(direct);
+    // Downloads keep mirrors first: the speed probe only ranks what it is
+    // given, and a direct download from a blocked network would stall.
     return [...proxied, direct];
   }
 
