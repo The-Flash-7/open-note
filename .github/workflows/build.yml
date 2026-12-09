@@ -146,6 +146,17 @@ jobs:
           cache: true
 
 
+      - name: Cache whisper.cpp
+        uses: actions/cache@v4
+        with:
+          path: .build/whisper
+          key: whisper-${{ matrix.arch }}-v1.9.6-${{ hashFiles('scripts/build_whisper.sh') }}
+
+      - name: Build bundled whisper.cpp
+        run: |
+          chmod +x scripts/build_whisper.sh
+          ./scripts/build_whisper.sh --arch ${{ matrix.arch }}
+
       - name: Install create-dmg
         run: command -v create-dmg >/dev/null || brew install create-dmg
 
@@ -188,6 +199,16 @@ jobs:
           channel: stable
           cache: true
 
+
+      - name: Cache whisper.cpp
+        uses: actions/cache@v4
+        with:
+          path: .build/whisper
+          key: whisper-win-x64-v1.9.6-${{ hashFiles('scripts/build_whisper.ps1') }}
+
+      - name: Build bundled whisper.cpp
+        shell: pwsh
+        run: ./scripts/build_whisper.ps1
 
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y

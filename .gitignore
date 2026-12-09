@@ -51,6 +51,11 @@ packages/*/dist/
 # Local engine build output; assets/engine.zip is the tracked source fallback.
 /assets/engine/opennote-engine
 /assets/engine/opennote-engine.exe
+
+# Bundled whisper.cpp runtime (built by scripts/build_whisper.* in CI).
+/assets/whisper/*
+!/assets/whisper/.gitkeep
+/.build/
 /.pyinstaller/
 
 # OpenNote local data / secrets

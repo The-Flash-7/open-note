@@ -1,7 +1,7 @@
 name: open_note
 description: "OpenNote — 智能笔记 Agent Harness。"
 publish_to: 'none'
-version: 3.2.31+63
+version: 3.2.32+64
 
 environment:
   sdk: ^3.11.5
@@ -109,3 +109,4 @@ flutter:
     - assets/skills/
     - assets/engine/
     - assets/engine.zip
+    - assets/whisper/

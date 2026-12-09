@@ -79,17 +79,26 @@ copyright and license files.
 
 ## Runtime-downloaded tools and models
 
-OpenNote can invoke separately installed tools such as `ffmpeg`, `yt-dlp`,
-`whisper.cpp` and local AI models. They are not part of this repository and are
-not relicensed by OpenNote:
+OpenNote can invoke separately installed tools such as `ffmpeg`, `yt-dlp` and
+local AI models. They are not part of this repository and are not relicensed by
+OpenNote:
 
 - `yt-dlp`: Unlicense
-- `whisper.cpp`: MIT
 - `ffmpeg`: LGPL or GPL depending on the build
 - AI models and provider logos: their own model licenses and trademarks
 
-If you bundle any of these with OpenNote, you are responsible for complying
-with their licenses and for including their notices.
+## Bundled whisper.cpp runtime
+
+macOS and Windows builds ship a whisper.cpp runtime in `assets/whisper/`,
+compiled from the upstream `v1.9.6` tag:
+
+- `whisper.cpp`: MIT. The upstream license text is copied to
+  `assets/whisper/WHISPER-LICENSE.txt` at build time and bundled with the app.
+- macOS builds link Metal through ggml; Windows builds use the CPU backend and
+  ship the per-ISA ggml CPU backend DLLs.
+
+The whisper models themselves are still downloaded at runtime and keep their
+own licenses.
 
 ## Trademarks
 

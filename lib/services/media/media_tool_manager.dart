@@ -4,6 +4,7 @@
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:archive/archive_io.dart';
@@ -16,6 +17,7 @@ import '../../core/logger.dart';
 import '../../core/network_logging.dart';
 import '../../core/platform_info.dart';
 import '../../domain/app_settings.dart';
+import 'whisper_bundle.dart';
 import 'whisper_model_manifest.dart';
 import 'whisper_release_feed.dart';
 
@@ -351,11 +353,16 @@ class MediaToolManager {
     );
     AppLogger.instance.info('media-tools', 'Installing ${_label(tool)}');
     final installed =
+        await _installBundled(tool, onProgress) ||
         await _tryPackageManager(tool, onProgress) ||
         await _downloadRelease(tool, onProgress);
     _tools[tool] = await _detect(tool);
-    if (!_tools[tool]!.available && installed) {
-      throw StateError('${_label(tool)} 安装后仍无法找到可执行文件');
+    if (!_tools[tool]!.available) {
+      throw StateError(
+        installed
+            ? '${_label(tool)} 安装后仍无法找到可执行文件'
+            : '${_label(tool)} 安装失败，请检查网络后重试，或查看诊断日志',
+      );
     }
     await _persistStatus();
     AppLogger.instance.info(
@@ -371,6 +378,45 @@ class MediaToolManager {
       ),
     );
     return _tools[tool]!;
+  }
+
+  /// Uses the runtime that ships inside the app. This is the primary path on
+  /// macOS (whisper.cpp publishes no macOS CLI binaries) and on Windows (no
+  /// winget, no GitHub round-trip).
+  Future<bool> _installBundled(
+    MediaTool tool,
+    void Function(MediaProgress progress)? onProgress,
+  ) async {
+    if (tool != MediaTool.whisper) return false;
+    try {
+      if (!await WhisperBundle.isAvailable()) {
+        await _logWhisper('no bundled runtime in this build');
+        return false;
+      }
+      onProgress?.call(
+        const MediaProgress(
+          stage: 'install',
+          message: '正在解压内置 whisper.cpp…',
+          fraction: 0.12,
+        ),
+      );
+      final installed = await WhisperBundle.installInto(
+        Directory(p.join(toolsDirectory.path, 'whisper')),
+      );
+      if (installed) {
+        await _logWhisper('bundled runtime installed');
+      }
+      return installed;
+    } catch (error, stack) {
+      AppLogger.instance.warn(
+        'whisper-install',
+        'bundled runtime failed',
+        error: error,
+        stackTrace: stack,
+      );
+      await _logWhisper('bundled runtime failed: $error');
+      return false;
+    }
   }
 
   Future<bool> _tryPackageManager(
@@ -1070,6 +1116,7 @@ class MediaToolManager {
     for (final url in urls) {
       try {
         await _downloadModelFile(url, destination, spec, onProgress);
+        await _prewarmWhisper(destination.path, onProgress);
         return destination.path;
       } catch (error, stack) {
         AppLogger.instance.warn(
@@ -1098,6 +1145,7 @@ class MediaToolManager {
             dio: _insecureModelDio,
             insecure: true,
           );
+          await _prewarmWhisper(destination.path, onProgress);
           return destination.path;
         } catch (fallbackError, fallbackStack) {
           AppLogger.instance.warn(
@@ -1115,6 +1163,88 @@ class MediaToolManager {
       '模型下载失败，请检查网络或代理后重试。'
       '${logPath == null ? '' : '\n详细日志：$logPath'}',
     );
+  }
+
+  /// Runs a single silent inference so Metal compiles its kernels (about a
+  /// minute on the first run) while the UI can still show progress, instead of
+  /// making the user's first transcription look stuck. Best effort: a failure
+  /// here must never fail the model download.
+  Future<void> _prewarmWhisper(
+    String modelPath,
+    void Function(MediaProgress progress)? onProgress,
+  ) async {
+    final whisper = _tools[MediaTool.whisper]?.path;
+    if (whisper == null) return;
+    final wav = File(p.join(modelsDirectory.path, '.prewarm.wav'));
+    try {
+      onProgress?.call(
+        const MediaProgress(
+          stage: 'model',
+          message: '正在预热加速内核，首次可能需要一分钟…',
+          fraction: 1,
+        ),
+      );
+      await wav.writeAsBytes(_silentWav(), flush: true);
+      final stopwatch = Stopwatch()..start();
+      final process = await Process.start(
+        whisper,
+        ['-m', modelPath, '-f', wav.path, '-np', '-nt', '-l', 'zh'],
+        workingDirectory: p.dirname(whisper),
+        environment: {
+          ...Platform.environment,
+          if (!Platform.isWindows)
+            'DYLD_LIBRARY_PATH': p.dirname(whisper),
+        },
+      );
+      process.stdout.drain<void>();
+      process.stderr.drain<void>();
+      final code = await process.exitCode.timeout(const Duration(minutes: 4));
+      AppLogger.instance.info(
+        'whisper-install',
+        'Warmup finished',
+        data: {'exitCode': code, 'ms': stopwatch.elapsedMilliseconds},
+      );
+    } catch (error, stack) {
+      AppLogger.instance.warn(
+        'whisper-install',
+        'Warmup failed',
+        error: error,
+        stackTrace: stack,
+      );
+    } finally {
+      try {
+        if (wav.existsSync()) await wav.delete();
+      } catch (_) {}
+    }
+  }
+
+  /// 1s of 16 kHz mono 16-bit silence, the cheapest input that still exercises
+  /// the encoder/decoder and compiles the Metal kernels.
+  List<int> _silentWav() {
+    const sampleRate = 16000;
+    const samples = sampleRate;
+    final dataSize = samples * 2;
+    final bytes = ByteData(44 + dataSize);
+    void ascii(int offset, String value) {
+      for (var i = 0; i < value.length; i++) {
+        bytes.setUint8(offset + i, value.codeUnitAt(i));
+      }
+    }
+
+    ascii(0, 'RIFF');
+    bytes.setUint32(4, 36 + dataSize, Endian.little);
+    ascii(8, 'WAVE');
+    ascii(12, 'fmt ');
+    bytes.setUint32(16, 16, Endian.little);
+    bytes.setUint16(20, 1, Endian.little);
+    bytes.setUint16(22, 1, Endian.little);
+    bytes.setUint32(24, sampleRate, Endian.little);
+    bytes.setUint32(28, sampleRate * 2, Endian.little);
+    bytes.setUint16(32, 2, Endian.little);
+    bytes.setUint16(34, 16, Endian.little);
+    ascii(36, 'data');
+    bytes.setUint32(40, dataSize, Endian.little);
+    return bytes.buffer.asUint8List();
   }
 
   Future<void> _downloadModelFile(

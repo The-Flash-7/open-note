@@ -7,6 +7,16 @@
 
 变更类型：新增（新功能）、变更（对现有功能的更改）、弃用（即将移除的功能）、移除（已移除的功能）、修复（任何 bug 修复）、安全（漏洞修复或安全改进）
 
+## 3.2.32 — 内置 whisper.cpp 运行时
+
+### 音视频导入
+
+- **whisper.cpp 随安装包分发。** macOS（Apple Silicon / Intel）和 Windows x64 现在内置 whisper.cpp 运行时：macOS 使用 Metal 加速，Windows 使用 CPU 后端，首次安装不再要求 Homebrew、winget 或访问 GitHub。
+- **修复 macOS 上 whisper.cpp 永远装不上的问题。** whisper.cpp 的稳定版 Release 不提供任何 macOS 命令行二进制，nightly 也只有 Windows / Linux 产物，旧逻辑查完 latest 就放弃，用户只看到进度条闪一下。现在优先解压随包运行时，在线安装保留为兜底。
+- **安装失败会明确报错。** 之前 `install()` 在没装成功时也返回「已就绪」，界面刷新后又变回未安装；现在抛错并提示检查网络或查看诊断日志。
+- **模型下载后预热一次。** Metal 内核首次编译约需一分钟；下载完成会用 1 秒静音音频跑一次推理，把编译成本放在进度条里，而不是留给第一次转录。
+- **内置运行时可独立运行。** 构建时把 whisper.cpp 的绝对 rpath 改成 `@executable_path` / `@loader_path`，并以 macOS 14.0 为部署目标编译，二进制可以从应用数据目录直接执行。
+
 ## 3.2.31 — 模型下载容错与诊断日志
 
 ### 音视频导入
