@@ -210,6 +210,25 @@ jobs:
         shell: pwsh
         run: ./scripts/build_whisper.ps1
 
+      - name: Cache CUDA whisper build
+        uses: actions/cache@v4
+        with:
+          path: .build/whisper-cuda
+          key: whisper-cuda-${{ hashFiles('scripts/build_whisper_cuda.ps1') }}
+
+      - name: Install CUDA toolkit
+        uses: Jimver/cuda-toolkit@v0.2.20
+        with:
+          cuda: '12.4.0'
+          method: network
+          sub-packages: '["nvcc","cudart","cublas","nvrtc"]'
+          cache: true
+
+      - name: Build CUDA whisper pack
+        shell: pwsh
+        continue-on-error: true
+        run: ./scripts/build_whisper_cuda.ps1
+
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
 
@@ -223,6 +242,14 @@ jobs:
           name: OpenNote-windows
           path: dist/OpenNote*.exe
           if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload CUDA pack (optional)
+        uses: actions/upload-artifact@v6
+        with:
+          name: OpenNote-windows-cuda
+          path: dist/OpenNote*whisper-cuda*.zip
+          if-no-files-found: warn
           retention-days: 7
 
   release:

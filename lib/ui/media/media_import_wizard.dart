@@ -20,6 +20,7 @@ import '../../domain/media_format_mode.dart';
 import '../../domain/transcription_language.dart';
 import '../../services/media/media_import_service.dart';
 import '../../services/media/media_tool_manager.dart';
+import '../../services/media/whisper_cuda.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_tokens.dart';
 
@@ -55,6 +56,7 @@ class _MediaImportDialogState extends State<MediaImportDialog> {
   MediaProgress? _progress;
   double? _progressValue;
   Map<MediaTool, MediaToolInfo> _tools = {};
+  NvidiaGpu? _nvidia;
   String _modelTier = 'base';
   String _formatMode = MediaFormatModes.balanced;
   String _language = defaultTranscriptionLanguage;
@@ -123,8 +125,14 @@ class _MediaImportDialogState extends State<MediaImportDialog> {
       final tools = await AppScope.servicesOf(
         context,
       ).mediaTools.detect(force: force);
+      final nvidia = Platform.isWindows
+          ? await WhisperCuda.detectGpu()
+          : null;
       if (!mounted) return;
-      setState(() => _tools = tools);
+      setState(() {
+        _tools = tools;
+        _nvidia = nvidia;
+      });
     } finally {
       if (mounted) setState(() => _checkingTools = false);
     }
@@ -217,6 +225,47 @@ class _MediaImportDialogState extends State<MediaImportDialog> {
         stackTrace: stack,
       );
       if (mounted) setState(() => _error = '工具安装失败：$error');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _installingTools = false;
+          _progress = null;
+          _progressValue = null;
+        });
+      }
+    }
+  }
+
+  Future<void> _toggleCuda({required bool install}) async {
+    final tools = AppScope.servicesOf(context).mediaTools;
+    setState(() {
+      _installingTools = true;
+      _error = null;
+    });
+    try {
+      if (install) {
+        await tools.installCudaPack(
+          onProgress: (progress) {
+            if (mounted) {
+              setState(() {
+                _progress = progress;
+                _progressValue = progress.fraction;
+              });
+            }
+          },
+        );
+      } else {
+        await tools.removeCudaPack();
+      }
+      await _refreshTools(force: true);
+    } catch (error, stack) {
+      AppLogger.instance.error(
+        'media-import',
+        'CUDA pack change failed',
+        error: error,
+        stackTrace: stack,
+      );
+      if (mounted) setState(() => _error = 'CUDA 加速包操作失败：$error');
     } finally {
       if (mounted) {
         setState(() {
@@ -497,6 +546,9 @@ class _MediaImportDialogState extends State<MediaImportDialog> {
 
   Widget _buildToolsCard(BuildContext context) {
     final palette = context.palette;
+    final cudaDownloaded =
+        AppScope.servicesOf(context).mediaTools.cudaInstalled;
+    final cudaEnabled = _tools[MediaTool.whisper]?.cuda == true;
     final missing = MediaTool.values
         .where((tool) => _tools[tool]?.available != true)
         .toList();
@@ -599,6 +651,54 @@ class _MediaImportDialogState extends State<MediaImportDialog> {
                               }
                             },
                       child: const Text('安装'),
+                    ),
+                ],
+              ),
+            ),
+          if (Platform.isWindows && _nvidia != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                children: [
+                  Icon(
+                    cudaEnabled
+                        ? Icons.bolt_rounded
+                        : Icons.bolt_outlined,
+                    size: 14,
+                    color: cudaEnabled
+                        ? palette.success
+                        : palette.textTertiary,
+                  ),
+                  const SizedBox(width: 7),
+                  const SizedBox(
+                    width: 100,
+                    child: Text(
+                      'CUDA 加速',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      cudaEnabled
+                          ? '已启用 · ${_nvidia!.name}'
+                          : !_nvidia!.supportsCuda12
+                          ? '驱动过旧 · 需 527.41 以上'
+                          : cudaDownloaded
+                          ? '已下载 · 未启用'
+                          : '未下载 · ${_nvidia!.name}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: palette.textTertiary,
+                      ),
+                    ),
+                  ),
+                  if (_nvidia!.supportsCuda12)
+                    TextButton(
+                      onPressed: _installingTools
+                          ? null
+                          : () => _toggleCuda(install: !cudaDownloaded),
+                      child: Text(cudaDownloaded ? '移除' : '下载'),
                     ),
                 ],
               ),

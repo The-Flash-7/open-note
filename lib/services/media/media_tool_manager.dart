@@ -18,6 +18,7 @@ import '../../core/network_logging.dart';
 import '../../core/platform_info.dart';
 import '../../domain/app_settings.dart';
 import 'whisper_bundle.dart';
+import 'whisper_cuda.dart';
 import 'whisper_model_manifest.dart';
 import 'whisper_release_feed.dart';
 
@@ -38,12 +39,17 @@ class MediaToolInfo {
     this.path,
     this.version,
     this.managed = false,
+    this.cuda = false,
   });
 
   final MediaTool tool;
   final String? path;
   final String? version;
   final bool managed;
+
+  /// True when this path is the optional CUDA build instead of the bundled CPU
+  /// runtime. Only Windows can report it.
+  final bool cuda;
 
   bool get available => path != null;
 
@@ -226,6 +232,18 @@ class MediaToolManager {
   }
 
   Future<MediaToolInfo> _detect(MediaTool tool) async {
+    if (tool == MediaTool.whisper &&
+        Platform.isWindows &&
+        settings().mediaGpu &&
+        cudaInstalled) {
+      return MediaToolInfo(
+        tool: tool,
+        path: _cudaWhisperBinary.path,
+        managed: true,
+        cuda: true,
+        version: await _version(tool, _cudaWhisperBinary.path),
+      );
+    }
     final managedPath = _managedPath(tool);
     if (managedPath != null && File(managedPath).existsSync()) {
       return MediaToolInfo(
@@ -254,6 +272,14 @@ class MediaToolManager {
     }
     return MediaToolInfo(tool: tool);
   }
+
+  Directory get cudaDirectory =>
+      Directory(p.join(toolsDirectory.path, 'whisper-cuda'));
+
+  File get _cudaWhisperBinary =>
+      File(p.join(cudaDirectory.path, 'whisper-cli$_exeSuffix'));
+
+  bool get cudaInstalled => _cudaWhisperBinary.existsSync();
 
   String? _managedPath(MediaTool tool) {
     final base = toolsDirectory.path;
@@ -1352,10 +1378,102 @@ class MediaToolManager {
   };
 
   /// Detects hardware acceleration available to whisper/ffmpeg.
+  /// Downloads the optional CUDA pack published next to the installer and
+  /// activates it. The bundled CPU runtime stays in place, so turning hardware
+  /// acceleration off (or a failed CUDA run) still works.
+  Future<MediaToolInfo> installCudaPack({
+    void Function(MediaProgress progress)? onProgress,
+  }) async {
+    if (!Platform.isWindows) {
+      throw StateError('CUDA 加速包仅支持 Windows');
+    }
+    final gpu = await WhisperCuda.detectGpu();
+    if (gpu == null) {
+      throw StateError('未检测到 NVIDIA 显卡');
+    }
+    final zip = File(p.join(toolsDirectory.path, 'whisper_cuda.tmp.zip'));
+    final staging = Directory(
+      p.join(toolsDirectory.path, 'whisper_cuda_extract.tmp'),
+    );
+    try {
+      onProgress?.call(
+        const MediaProgress(
+          stage: 'cuda',
+          message: '正在下载 CUDA 加速包…',
+          fraction: 0.02,
+        ),
+      );
+      await _download(
+        WhisperCuda.downloadUrl,
+        zip,
+        onProgress,
+        label: 'CUDA 加速包',
+        allowMirror: true,
+        validate: _looksLikeZip,
+      );
+      if (await staging.exists()) await staging.delete(recursive: true);
+      await staging.create(recursive: true);
+      final archive = ZipDecoder().decodeBytes(await zip.readAsBytes());
+      await _extractArchive(archive, staging);
+      final binary =
+          _findFile(staging, ['whisper-cli.exe']) ??
+          _findFile(staging, ['whisper-cli']);
+      if (binary == null) {
+        throw StateError('CUDA 加速包缺少 whisper-cli');
+      }
+      if (await cudaDirectory.exists()) {
+        await cudaDirectory.delete(recursive: true);
+      }
+      await cudaDirectory.create(recursive: true);
+      await for (final entity in binary.parent.list()) {
+        if (entity is File) {
+          await entity.copy(p.join(cudaDirectory.path, p.basename(entity.path)));
+        }
+      }
+      if (!cudaInstalled) {
+        throw StateError('CUDA 加速包解压后缺少 whisper-cli.exe');
+      }
+      AppLogger.instance.info(
+        'media-tools',
+        'CUDA pack installed',
+        data: {'gpu': gpu.name, 'driver': gpu.driverVersion},
+      );
+      _tools[MediaTool.whisper] = await _detect(MediaTool.whisper);
+      onProgress?.call(
+        const MediaProgress(
+          stage: 'cuda',
+          message: 'CUDA 加速包已安装',
+          fraction: 1,
+        ),
+      );
+      return _tools[MediaTool.whisper]!;
+    } finally {
+      try {
+        if (zip.existsSync()) await zip.delete();
+      } catch (_) {}
+      try {
+        if (await staging.exists()) await staging.delete(recursive: true);
+      } catch (_) {}
+    }
+  }
+
+  /// Deletes the CUDA pack and returns to the bundled CPU runtime.
+  Future<MediaToolInfo> removeCudaPack() async {
+    if (await cudaDirectory.exists()) {
+      await cudaDirectory.delete(recursive: true);
+    }
+    _tools[MediaTool.whisper] = await _detect(MediaTool.whisper);
+    return _tools[MediaTool.whisper]!;
+  }
+
   String accelerationHint() {
     final platform = PlatformInfo.detect();
     if (platform.kind == PlatformKind.macos) return 'Metal / VideoToolbox';
-    if (platform.kind == PlatformKind.windows) return 'CUDA / NVENC（如可用）';
+    if (platform.kind == PlatformKind.windows) {
+      return cudaInstalled && settings().mediaGpu
+          ? 'CUDA（已启用）'
+          : 'CPU（可下载 CUDA 加速包）';
+    }
     if (platform.kind == PlatformKind.linux) return 'CUDA / VA-API（如可用）';
     return 'CPU';
   }
