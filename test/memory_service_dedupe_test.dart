@@ -200,6 +200,18 @@ void main() {
     },
   );
 
+  test('same normalized title merges even without embeddings', () async {
+    // The exact pair the running app produced: a tool write and the extractor
+    // disagreeing only on the colon.
+    final service = buildService(null);
+    await service.remember([_candidate('喜欢的颜色：天蓝色', '用户喜欢天蓝色。')]);
+    await service.remember([_candidate('喜欢的颜色是天蓝色', '用户明确表示喜欢天蓝色。')]);
+    expect(await dao.count(status: MemoryStatus.active), 1);
+    final stored = await dao.list(status: MemoryStatus.active);
+    expect(stored.single.content, contains('用户喜欢天蓝色。'));
+    expect(stored.single.content, contains('用户明确表示喜欢天蓝色。'));
+  });
+
   test(
     'without embeddings the lexical fallback still merges verbatim text',
     () async {

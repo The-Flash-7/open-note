@@ -159,14 +159,15 @@ class MemoryService {
           : candidateVectors[index];
 
       final target = _hintedTarget(candidate, memories);
-      final neighbor = target == null
+      final twin = target == null ? _titleTwin(candidate, memories) : null;
+      final neighbor = (target == null && twin == null)
           ? _bestMatch(candidate, memories, vector)
           : null;
 
-      if (target != null) {
-        // The hint is authoritative, so there is no measured score to record.
+      if (target != null || twin != null) {
+        // The hint/twin is authoritative, so there is no measured score.
         final merged = await _mergeInto(
-          target,
+          target ?? twin!,
           candidate,
           candidateVector: vector,
           semantic: false,
@@ -339,7 +340,7 @@ class MemoryService {
 
     final replacement = content?.trim();
     final mergedContent = replacement != null && replacement.isNotEmpty
-        ? TextTools.truncate(replacement, 600)
+        ? TextTools.truncate(replacement, 500)
         : combineMemoryContent([keep.content, ...others.map((m) => m.content)]);
     var confidence = keep.confidence;
     var importance = keep.importance;
@@ -395,6 +396,17 @@ class MemoryService {
   /// Deterministic merge preview shown before the user confirms a group.
   String combinedContent(Iterable<Memory> memories) =>
       combineMemoryContent(memories.map((m) => m.content));
+
+  /// Keeper-first preview: the chosen memory should lead the merged text, not
+  /// whichever member the clustering happened to visit first.
+  String combinedContentKeepingFirst(List<Memory> memories, String keepId) {
+    final keeper = memories.where((m) => m.id == keepId).toList();
+    final rest = memories.where((m) => m.id != keepId);
+    return combineMemoryContent([
+      for (final memory in keeper) memory.content,
+      ...rest.map((m) => m.content),
+    ]);
+  }
 
   /// Rewrites a duplicate group into one memory in prose. Returns null when no
   /// model is configured or the call fails; callers fall back to
@@ -518,6 +530,24 @@ class MemoryService {
       // A kind mismatch means the extractor picked the wrong row; safer to run
       // normal matching than to fold a preference into a fact.
       if (memory.id == id && memory.isActive && memory.kind == candidate.kind) {
+        return memory;
+      }
+    }
+    return null;
+  }
+
+  /// Same kind and same normalized title means the same claim slot, even when
+  /// the bodies are worded differently. This catches the pair the agent can
+  /// produce on its own: a tool write "喜欢的颜色是天蓝色" followed by the
+  /// extractor's "喜欢的颜色：天蓝色" within the same turn, which no embedding
+  /// threshold can be trusted to merge when the engine is off.
+  Memory? _titleTwin(MemoryCandidate candidate, List<Memory> memories) {
+    final key = normalizeMemoryText(candidate.title);
+    if (key.isEmpty) return null;
+    for (final memory in memories) {
+      if (!memory.isActive || memory.kind != candidate.kind) continue;
+      if (normalizeMemoryText(memory.title) == key) return memory;
+      if (memoryTitleOverlap(memory.title, candidate.title) >= titleTwinScore) {
         return memory;
       }
     }

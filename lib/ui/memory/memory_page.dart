@@ -297,9 +297,7 @@ class _MemoryPageState extends State<MemoryPage> implements SectionRefreshable {
     if (!available) {
       AppToast.show(
         context,
-        mode == 'off'
-            ? '查重需要嵌入模型，请先在 设置 → 检索 中启用'
-            : '嵌入模型还没就绪，请等本地引擎启动后再试',
+        mode == 'off' ? '查重需要嵌入模型，请先在 设置 → 检索 中启用' : '嵌入模型还没就绪，请等本地引擎启动后再试',
         type: AppToastType.warning,
       );
       return;
@@ -679,7 +677,14 @@ class _DuplicateDialog extends StatefulWidget {
 
 class _DuplicateDialogState extends State<_DuplicateDialog> {
   late final List<_DuplicateDraft> _all = [
-    for (final group in widget.groups) _DuplicateDraft(group),
+    for (final group in widget.groups)
+      _DuplicateDraft(
+        group,
+        AppScope.servicesOf(context).memoryService.combinedContentKeepingFirst(
+          group.memories,
+          group.recommended.id,
+        ),
+      ),
   ];
   late final List<_DuplicateDraft> _drafts = [..._all];
   bool _busy = false;
@@ -855,7 +860,18 @@ class _DuplicateDialogState extends State<_DuplicateDialog> {
                         keep: memory.id == draft.keepId,
                         onTap: _busy
                             ? null
-                            : () => setState(() => draft.keepId = memory.id),
+                            : () => setState(() {
+                                draft.keepId = memory.id;
+                                // Rebuild the preview so the chosen keeper
+                                // leads the merged text.
+                                draft.content.text =
+                                    AppScope.servicesOf(
+                                      context,
+                                    ).memoryService.combinedContentKeepingFirst(
+                                      draft.group.memories,
+                                      memory.id,
+                                    );
+                              }),
                       ),
                     const SizedBox(height: 8),
                     TextField(
@@ -943,11 +959,9 @@ class _DuplicateMember extends StatelessWidget {
 }
 
 class _DuplicateDraft {
-  _DuplicateDraft(this.group)
+  _DuplicateDraft(this.group, String preview)
     : keepId = group.recommended.id,
-      content = TextEditingController(
-        text: combineMemoryContent(group.memories.map((m) => m.content)),
-      );
+      content = TextEditingController(text: preview);
 
   final MemoryDuplicateGroup group;
   String keepId;
