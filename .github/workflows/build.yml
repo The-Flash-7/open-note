@@ -227,10 +227,12 @@ jobs:
           # cublas.lib out, so CMake generated "target CUDA::cublas not found".
           # The local installer is bigger but always complete.
           method: local
-          # `cache` is not an input of this action; the cache knobs are
-          # use-github-cache / use-local-cache. Passing the old name produced
-          # "Unexpected input(s) 'cache'" and no cache at all.
-          use-github-cache: true
+          # Deliberately not cached: the installed toolkit is 3-4 GB and would
+          # eat most of the repo's 10 GB Actions cache budget, evicting the
+          # Flutter/pub caches that every job needs. A cold install costs about
+          # as long as downloading the cached copy. (`cache` is not an input of
+          # this action; the knobs are use-github-cache / use-local-cache.)
+          use-github-cache: false
 
       - name: Verify CUDA toolkit
         shell: pwsh
