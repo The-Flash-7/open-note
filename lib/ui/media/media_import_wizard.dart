@@ -58,6 +58,8 @@ class _MediaImportDialogState extends State<MediaImportDialog> {
   double? _progressValue;
   Map<MediaTool, MediaToolInfo> _tools = {};
   NvidiaGpu? _nvidia;
+  bool _whisperUpdate = false;
+  String? _bundledWhisperVersion;
   Timer? _progressThrottle;
   MediaProgress? _pendingProgress;
   String _modelTier = 'base';
@@ -129,6 +131,7 @@ class _MediaImportDialogState extends State<MediaImportDialog> {
       final tools = await AppScope.servicesOf(
         context,
       ).mediaTools.detect(force: force);
+      final mediaTools = AppScope.servicesOf(context).mediaTools;
       final nvidia = Platform.isWindows
           ? await WhisperCuda.detectGpu()
           : null;
@@ -136,6 +139,8 @@ class _MediaImportDialogState extends State<MediaImportDialog> {
       setState(() {
         _tools = tools;
         _nvidia = nvidia;
+        _whisperUpdate = mediaTools.whisperUpdateAvailable;
+        _bundledWhisperVersion = mediaTools.bundledWhisperVersion;
       });
     } finally {
       if (mounted) setState(() => _checkingTools = false);
@@ -314,6 +319,50 @@ class _MediaImportDialogState extends State<MediaImportDialog> {
         stackTrace: stack,
       );
       if (mounted) setState(() => _error = 'CUDA 加速包操作失败：$error');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _installingTools = false;
+          _progress = null;
+          _progressValue = null;
+        });
+      }
+    }
+  }
+
+  String _versionLabel(String? raw) {
+    if (raw == null) return '未知';
+    final match = RegExp(r'(\d+\.\d+\.\d+)').firstMatch(raw);
+    return match?.group(1) ?? raw;
+  }
+
+  Future<void> _updateBundledWhisper() async {
+    final tools = AppScope.servicesOf(context).mediaTools;
+    setState(() {
+      _installingTools = true;
+      _error = null;
+    });
+    try {
+      await tools.install(
+        MediaTool.whisper,
+        onProgress: (progress) {
+          if (mounted) {
+            setState(() {
+              _progress = progress;
+              _progressValue = progress.fraction;
+            });
+          }
+        },
+      );
+      await _refreshTools(force: true);
+    } catch (error, stack) {
+      AppLogger.instance.error(
+        'media-import',
+        'Bundled whisper update failed',
+        error: error,
+        stackTrace: stack,
+      );
+      if (mounted) setState(() => _error = 'whisper.cpp 更新失败：$error');
     } finally {
       if (mounted) {
         setState(() {
@@ -754,6 +803,33 @@ class _MediaImportDialogState extends State<MediaImportDialog> {
                             },
                       child: const Text('安装'),
                     ),
+                ],
+              ),
+            ),
+          if (_whisperUpdate)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.system_update_alt_rounded,
+                    size: 14,
+                    color: palette.brandStrong,
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      '内置 whisper.cpp ${_bundledWhisperVersion ?? ''} '
+                      '可更新（当前 ${_versionLabel(_tools[MediaTool.whisper]?.version)}）',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _installingTools ? null : _updateBundledWhisper,
+                    child: const Text('更新'),
+                  ),
                 ],
               ),
             ),

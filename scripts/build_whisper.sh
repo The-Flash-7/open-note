@@ -99,6 +99,7 @@ install_name_tool -add_rpath @executable_path "$OUT/whisper-cli" 2>/dev/null || 
 codesign --force --sign - "$OUT/whisper-cli" >/dev/null 2>&1 || true
 
 cp "$SRC/LICENSE" "$OUT/WHISPER-LICENSE.txt" 2>/dev/null || true
+printf "%s\n" "$WHISPER_VERSION" > "$OUT/VERSION.txt"
 
 echo "Staged $(du -sh "$OUT" | cut -f1) into $OUT:"
 ls -1 "$OUT"

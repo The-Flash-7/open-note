@@ -18,6 +18,7 @@ void main() {
     }
     final files = await WhisperBundle.assets();
     expect(files, isNotEmpty);
+    expect(await WhisperBundle.version(), isNotNull);
     final names = files.map(p.basename).toSet();
     expect(
       names,

@@ -141,6 +141,14 @@ class MediaToolManager {
 
   Map<MediaTool, MediaToolInfo> get tools => Map.unmodifiable(_tools);
 
+  /// Version shipped inside the app for this build, and whether the installed
+  /// copy is older than it.
+  String? _bundledWhisperVersion;
+  bool _whisperUpdateAvailable = false;
+
+  String? get bundledWhisperVersion => _bundledWhisperVersion;
+  bool get whisperUpdateAvailable => _whisperUpdateAvailable;
+
   Directory get toolsDirectory =>
       Directory(p.join(rootDirectory.path, 'media_tools'));
 
@@ -158,13 +166,49 @@ class MediaToolManager {
   /// tool that disappears externally is only noticed after a manual refresh or
   /// a reinstall, which is the deliberate tradeoff for an instant page.
   Future<Map<MediaTool, MediaToolInfo>> detect({bool force = false}) async {
-    if (!force && _tools.length == MediaTool.values.length) return tools;
-    if (!force && await _restoreStatus()) return tools;
+    if (!force && _tools.length == MediaTool.values.length) {
+      await _refreshBundledVersion();
+      return tools;
+    }
+    if (!force && await _restoreStatus()) {
+      await _refreshBundledVersion();
+      return tools;
+    }
     for (final tool in MediaTool.values) {
       _tools[tool] = await _detect(tool);
     }
     await _persistStatus();
+    await _refreshBundledVersion();
     return tools;
+  }
+
+  Future<void> _refreshBundledVersion() async {
+    _bundledWhisperVersion = await WhisperBundle.version();
+    final current = _tools[MediaTool.whisper]?.version;
+    _whisperUpdateAvailable =
+        _bundledWhisperVersion != null &&
+        current != null &&
+        _compareVersions(current, _bundledWhisperVersion!) < 0;
+  }
+
+  static List<int>? _parseVersion(String text) {
+    final match = RegExp(r'(\d+)\.(\d+)\.(\d+)').firstMatch(text);
+    if (match == null) return null;
+    return [
+      int.parse(match.group(1)!),
+      int.parse(match.group(2)!),
+      int.parse(match.group(3)!),
+    ];
+  }
+
+  static int _compareVersions(String a, String b) {
+    final left = _parseVersion(a);
+    final right = _parseVersion(b);
+    if (left == null || right == null) return 0;
+    for (var i = 0; i < 3; i++) {
+      if (left[i] != right[i]) return left[i].compareTo(right[i]);
+    }
+    return 0;
   }
 
   Future<bool> _restoreStatus() async {
@@ -391,6 +435,7 @@ class MediaToolManager {
       );
     }
     await _persistStatus();
+    await _refreshBundledVersion();
     AppLogger.instance.info(
       'media-tools',
       '${_label(tool)} ready',

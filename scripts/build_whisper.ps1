@@ -57,6 +57,7 @@ Get-ChildItem (Join-Path $bin "ggml-cpu-*.dll") | Copy-Item -Destination $out
 
 $license = Join-Path $src "LICENSE"
 if (Test-Path $license) { Copy-Item $license (Join-Path $out "WHISPER-LICENSE.txt") }
+Set-Content -Path (Join-Path $out "VERSION.txt") -Value $Version -NoNewline
 
 Write-Host "Staged into $out`:"
 Get-ChildItem $out | ForEach-Object { "  {0}  {1:N0} KB" -f $_.Name, ($_.Length / 1KB) }

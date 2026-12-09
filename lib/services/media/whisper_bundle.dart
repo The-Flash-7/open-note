@@ -37,6 +37,19 @@ class WhisperBundle {
     }
   }
 
+  /// Version stamped into the bundle at build time (for example `v1.9.6`).
+  static Future<String?> version() async {
+    try {
+      final value = await rootBundle.loadString(
+        '$assetDirectory/VERSION.txt',
+      );
+      final trimmed = value.trim();
+      return trimmed.isEmpty ? null : trimmed;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<bool> isAvailable() async {
     final files = await assets();
     final binary = Platform.isWindows ? 'whisper-cli.exe' : 'whisper-cli';
