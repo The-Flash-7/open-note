@@ -222,12 +222,43 @@ jobs:
           cuda: '12.4.0'
           method: network
           sub-packages: '["nvcc","cudart","cublas","nvrtc"]'
-          cache: true
+          # `cache` is not an input of this action; the cache knobs are
+          # use-github-cache / use-local-cache. Passing the old name produced
+          # "Unexpected input(s) 'cache'" and no cache at all.
+          use-github-cache: true
+
+      - name: Verify CUDA toolkit
+        shell: pwsh
+        run: |
+          $cuda = $env:CUDA_PATH
+          if (-not $cuda -or -not (Test-Path $cuda)) {
+            $cuda = 'C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.4'
+          }
+          if (-not (Test-Path (Join-Path $cuda 'bin\nvcc.exe'))) {
+            throw "CUDA toolkit not usable: nvcc.exe missing under $cuda"
+          }
+          Write-Host "CUDA_PATH=$cuda"
+          & (Join-Path $cuda 'bin\nvcc.exe') --version
+          "CUDA_PATH=$cuda" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Build CUDA whisper pack
         shell: pwsh
         continue-on-error: true
-        run: ./scripts/build_whisper_cuda.ps1
+        # Run the script as a child process: `*>&1` in-session would turn a
+        # terminating error into normal output and hide the failure.
+        run: |
+          pwsh -NoProfile -File scripts/build_whisper_cuda.ps1 2>&1 |
+            Tee-Object -FilePath cuda-build.log
+          exit $LASTEXITCODE
+
+      - name: Upload CUDA build log
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: cuda-build-log
+          path: cuda-build.log
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y

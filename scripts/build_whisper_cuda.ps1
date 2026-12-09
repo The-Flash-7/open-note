@@ -14,9 +14,22 @@ param(
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..")
 
-if (-not $env:CUDA_PATH) {
-  throw "CUDA_PATH is not set. Install the CUDA toolkit before building the CUDA pack."
+# Jimver/cuda-toolkit normally exports CUDA_PATH, but the variable is missing
+# on runners where the toolkit was preinstalled, so fall back to the standard
+# install directory instead of failing the optional pack outright.
+$cudaRoot = $env:CUDA_PATH
+if (-not $cudaRoot -or -not (Test-Path (Join-Path $cudaRoot "bin\nvcc.exe"))) {
+  $fallback = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.4"
+  if (Test-Path (Join-Path $fallback "bin\nvcc.exe")) {
+    $cudaRoot = $fallback
+  }
 }
+if (-not $cudaRoot -or -not (Test-Path (Join-Path $cudaRoot "bin\nvcc.exe"))) {
+  throw "CUDA toolkit not found (CUDA_PATH='$env:CUDA_PATH'). Install the CUDA toolkit before building the CUDA pack."
+}
+$env:CUDA_PATH = $cudaRoot
+Write-Host "Using CUDA at $cudaRoot"
+& (Join-Path $cudaRoot "bin\nvcc.exe") --version
 
 $pubspec = Get-Content pubspec.yaml -Raw
 if ($pubspec -notmatch '(?m)^version:\s*([0-9]+\.[0-9]+\.[0-9]+)\+') {
@@ -39,6 +52,7 @@ if (-not (Test-Path (Join-Path $src "CMakeLists.txt"))) {
 Write-Host "Building whisper.cpp $Version with CUDA (CUDA_PATH=$env:CUDA_PATH)"
 cmake -S $src -B $build `
   -DCMAKE_BUILD_TYPE=Release `
+  -DCUDAToolkit_ROOT="$cudaRoot" `
   -DGGML_NATIVE=OFF `
   -DGGML_CUDA=ON `
   -DCMAKE_CUDA_ARCHITECTURES="61;75;86;89" `
