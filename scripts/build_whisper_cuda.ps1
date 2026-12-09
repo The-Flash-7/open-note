@@ -56,33 +56,34 @@ if (-not (Test-Path (Join-Path $src "CMakeLists.txt"))) {
   if ($LASTEXITCODE -ne 0) { throw "git clone failed" }
 }
 
-$cache = Join-Path $build "CMakeCache.txt"
-if ((Test-Path $cache) -and $Generator -ne "") {
-  $cached = (Select-String -Path $cache -Pattern '^CMAKE_GENERATOR:INTERNAL=(.+)$' -List)
-  if ($cached -and $cached.Matches[0].Groups[1].Value -ne $Generator) {
-    Write-Host "Generator changed; clearing $build"
-    Remove-Item -Recurse -Force $build
-  }
-}
-
-# The runner's MSVC is newer than CUDA 12.4 officially supports; nvcc only
-# warns with this flag instead of refusing the host compiler.
+# The MSVC of the runner is newer than CUDA 12.4 officially supports; nvcc
+# only warns with this flag instead of refusing the host compiler.
 $env:NVCC_PREPEND_FLAGS = "-allow-unsupported-compiler"
 
 $generatorArgs = @()
 if ($Generator -ne "") { $generatorArgs = @("-G", $Generator) }
 
+$configureArgs = @("-S", $src, "-B", $build) + $generatorArgs + @(
+  "-DCMAKE_BUILD_TYPE=Release",
+  "-DCUDAToolkit_ROOT=$cudaRoot",
+  "-DCMAKE_CUDA_COMPILER=$(Join-Path $cudaRoot 'bin\nvcc.exe')",
+  "-DGGML_NATIVE=OFF",
+  "-DGGML_CUDA=ON",
+  "-DCMAKE_CUDA_ARCHITECTURES=61;75;86;89",
+  "-DWHISPER_BUILD_TESTS=OFF",
+  "-DWHISPER_BUILD_SERVER=OFF",
+  "-DWHISPER_BUILD_EXAMPLES=ON"
+)
+
 Write-Host "Building whisper.cpp $Version with CUDA (CUDA_PATH=$env:CUDA_PATH, generator=$(if ($Generator) { $Generator } else { 'default' }))"
-cmake -S $src -B $build @generatorArgs `
-  -DCMAKE_BUILD_TYPE=Release `
-  -DCUDAToolkit_ROOT="$cudaRoot" `
-  -DCMAKE_CUDA_COMPILER="$(Join-Path $cudaRoot 'bin\nvcc.exe')" `
-  -DGGML_NATIVE=OFF `
-  -DGGML_CUDA=ON `
-  -DCMAKE_CUDA_ARCHITECTURES="61;75;86;89" `
-  -DWHISPER_BUILD_TESTS=OFF `
-  -DWHISPER_BUILD_SERVER=OFF `
-  -DWHISPER_BUILD_EXAMPLES=ON
+cmake @configureArgs
+if ($LASTEXITCODE -ne 0 -and (Test-Path (Join-Path $build "CMakeCache.txt"))) {
+  # A cached build dir from another runner image or generator (VS 17 vs 18,
+  # different cl.exe) cannot be reused; start from a clean directory.
+  Write-Host "Configure failed with an existing cache; clearing $build and retrying"
+  Remove-Item -Recurse -Force $build
+  cmake @configureArgs
+}
 if ($LASTEXITCODE -ne 0) { throw "cmake configure failed" }
 
 cmake --build $build --config Release --target whisper-cli

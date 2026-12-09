@@ -26,13 +26,25 @@ if (-not (Test-Path (Join-Path $src "CMakeLists.txt"))) {
   if ($LASTEXITCODE -ne 0) { throw "git clone failed" }
 }
 
+# A cached build directory may come from a different runner image (VS 18 on
+# windows-latest vs VS 17 on windows-2022) or another generator; CMake refuses
+# to reuse it, so retry once with a clean directory instead of failing the job.
+$configureArgs = @(
+  "-S", $src, "-B", $build,
+  "-DCMAKE_BUILD_TYPE=Release",
+  "-DGGML_NATIVE=OFF",
+  "-DWHISPER_BUILD_TESTS=OFF",
+  "-DWHISPER_BUILD_SERVER=OFF",
+  "-DWHISPER_BUILD_EXAMPLES=ON"
+)
+
 Write-Host "Building whisper.cpp $Version for Windows $Arch"
-cmake -S $src -B $build `
-  -DCMAKE_BUILD_TYPE=Release `
-  -DGGML_NATIVE=OFF `
-  -DWHISPER_BUILD_TESTS=OFF `
-  -DWHISPER_BUILD_SERVER=OFF `
-  -DWHISPER_BUILD_EXAMPLES=ON
+cmake @configureArgs
+if ($LASTEXITCODE -ne 0 -and (Test-Path (Join-Path $build "CMakeCache.txt"))) {
+  Write-Host "Configure failed with an existing cache; clearing $build and retrying"
+  Remove-Item -Recurse -Force $build
+  cmake @configureArgs
+}
 if ($LASTEXITCODE -ne 0) { throw "cmake configure failed" }
 
 cmake --build $build --config Release --target whisper-cli
