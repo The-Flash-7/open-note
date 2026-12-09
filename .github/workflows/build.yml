@@ -183,7 +183,10 @@ jobs:
     name: Build Windows installer
     needs: test
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
-    runs-on: windows-latest
+    # CUDA 12.4 only ships MSBuild integration for VS 2022 and earlier; the
+    # windows-latest image now has VS 18, where CMake fails with "No CUDA
+    # Toolset found". Stay on 2022 and drive nvcc through Ninja.
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v5
 
@@ -241,13 +244,24 @@ jobs:
           & (Join-Path $cuda 'bin\nvcc.exe') --version
           "CUDA_PATH=$cuda" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
+      - name: Setup MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Ensure Ninja
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
+            choco install ninja --no-progress -y
+          }
+          ninja --version
+
       - name: Build CUDA whisper pack
         shell: pwsh
         continue-on-error: true
         # Run the script as a child process: `*>&1` in-session would turn a
         # terminating error into normal output and hide the failure.
         run: |
-          pwsh -NoProfile -File scripts/build_whisper_cuda.ps1 2>&1 |
+          pwsh -NoProfile -File scripts/build_whisper_cuda.ps1 -Generator Ninja 2>&1 |
             Tee-Object -FilePath cuda-build.log
           exit $LASTEXITCODE
 

@@ -7,8 +7,15 @@
 # Usage:
 #   scripts\build_whisper_cuda.ps1
 #   scripts\build_whisper_cuda.ps1 -Version v1.9.6
+#   scripts\build_whisper_cuda.ps1 -Generator Ninja
+#
+# The Visual Studio generator needs the CUDA MSBuild integration (the
+# CUDAToolkit .props under BuildCustomizations). CUDA 12.4 only ships those for
+# VS 2022 and earlier, so on a runner with VS 18 CMake stops with
+# "No CUDA Toolset found". Ninja drives nvcc directly and needs no props.
 param(
-  [string]$Version = "v1.9.6"
+  [string]$Version = "v1.9.6",
+  [string]$Generator = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -49,10 +56,27 @@ if (-not (Test-Path (Join-Path $src "CMakeLists.txt"))) {
   if ($LASTEXITCODE -ne 0) { throw "git clone failed" }
 }
 
-Write-Host "Building whisper.cpp $Version with CUDA (CUDA_PATH=$env:CUDA_PATH)"
-cmake -S $src -B $build `
+$cache = Join-Path $build "CMakeCache.txt"
+if ((Test-Path $cache) -and $Generator -ne "") {
+  $cached = (Select-String -Path $cache -Pattern '^CMAKE_GENERATOR:INTERNAL=(.+)$' -List)
+  if ($cached -and $cached.Matches[0].Groups[1].Value -ne $Generator) {
+    Write-Host "Generator changed; clearing $build"
+    Remove-Item -Recurse -Force $build
+  }
+}
+
+# The runner's MSVC is newer than CUDA 12.4 officially supports; nvcc only
+# warns with this flag instead of refusing the host compiler.
+$env:NVCC_PREPEND_FLAGS = "-allow-unsupported-compiler"
+
+$generatorArgs = @()
+if ($Generator -ne "") { $generatorArgs = @("-G", $Generator) }
+
+Write-Host "Building whisper.cpp $Version with CUDA (CUDA_PATH=$env:CUDA_PATH, generator=$(if ($Generator) { $Generator } else { 'default' }))"
+cmake -S $src -B $build @generatorArgs `
   -DCMAKE_BUILD_TYPE=Release `
   -DCUDAToolkit_ROOT="$cudaRoot" `
+  -DCMAKE_CUDA_COMPILER="$(Join-Path $cudaRoot 'bin\nvcc.exe')" `
   -DGGML_NATIVE=OFF `
   -DGGML_CUDA=ON `
   -DCMAKE_CUDA_ARCHITECTURES="61;75;86;89" `
