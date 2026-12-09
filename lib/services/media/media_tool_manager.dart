@@ -963,7 +963,7 @@ class MediaToolManager {
       try {
         await destination.parent.create(recursive: true);
         final temp = File('${destination.path}.part');
-        await _downloadResumable(url, temp, label, onProgress);
+        await _downloadResumable(_dio, url, temp, label, onProgress);
         if (temp.existsSync()) {
           if (validate != null && !await validate(temp)) {
             await temp.delete();
@@ -1002,13 +1002,15 @@ class MediaToolManager {
   /// server honours `Range`. Large assets (the CUDA pack is several hundred
   /// megabytes) otherwise restart from zero after any network hiccup.
   Future<void> _downloadResumable(
+    Dio client,
     String url,
     File temp,
     String label,
-    void Function(MediaProgress progress)? onProgress,
-  ) async {
+    void Function(MediaProgress progress)? onProgress, {
+    CancelToken? cancelToken,
+  }) async {
     var existing = temp.existsSync() ? await temp.length() : 0;
-    var response = await _dio.get<ResponseBody>(
+    var response = await client.get<ResponseBody>(
       url,
       options: Options(
         responseType: ResponseType.stream,
@@ -1016,18 +1018,20 @@ class MediaToolManager {
         headers: {if (existing > 0) 'range': 'bytes=$existing-'},
         receiveTimeout: const Duration(minutes: 30),
       ),
+      cancelToken: cancelToken,
     );
     if (response.statusCode == 416 && existing > 0) {
       // The partial file no longer matches the remote asset; start over.
       await temp.delete();
       existing = 0;
-      response = await _dio.get<ResponseBody>(
+      response = await client.get<ResponseBody>(
         url,
         options: Options(
           responseType: ResponseType.stream,
           followRedirects: true,
           receiveTimeout: const Duration(minutes: 30),
         ),
+        cancelToken: cancelToken,
       );
     }
     final body = response.data;
@@ -1171,6 +1175,17 @@ class MediaToolManager {
     );
   }
 
+  CancelToken? _modelCancelToken;
+
+  /// Stops an in-flight model download. The partial `.part` file is kept so the
+  /// next attempt resumes instead of starting over.
+  void cancelModelDownload() {
+    final token = _modelCancelToken;
+    if (token != null && !token.isCancelled) {
+      token.cancel('用户取消');
+    }
+  }
+
   Future<String> downloadModel(
     String tier, {
     void Function(MediaProgress progress)? onProgress,
@@ -1198,62 +1213,130 @@ class MediaToolManager {
       } catch (_) {}
     }
 
-    // hf-mirror is usually the only reachable endpoint in mainland networks;
-    // Hugging Face itself remains as the international fallback.
+    // AI快站 is consistently the fastest mirror on mainland networks; hf-mirror
+    // and Hugging Face stay as fallbacks.
     final urls = [
-      for (final host in ['hf-mirror.com', 'huggingface.co'])
+      for (final host in ['aifasthub.com', 'hf-mirror.com', 'huggingface.co'])
         'https://$host/ggerganov/whisper.cpp/resolve/main/${spec.fileName}',
     ];
-    for (final url in urls) {
-      try {
-        await _downloadModelFile(url, destination, spec, onProgress);
-        await _prewarmWhisper(destination.path, onProgress);
-        return destination.path;
-      } catch (error, stack) {
-        AppLogger.instance.warn(
-          'media-model',
-          'Model download failed',
-          error: error,
-          stackTrace: stack,
-          data: {'url': url, 'tier': tier},
-        );
-        if (!_isCertificateError(error)) continue;
-
-        // Some Windows networks present an incomplete or intercepted TLS
-        // chain for the Hugging Face mirrors. Retry once without certificate
-        // verification, then require the pinned SHA-256 to match.
-        AppLogger.instance.warn(
-          'media-model',
-          'TLS verification failed; retrying with checksum fallback',
-          data: {'url': url, 'tier': tier},
-        );
+    final token = _modelCancelToken = CancelToken();
+    try {
+      for (final url in urls) {
+        if (token.isCancelled) throw StateError('已取消');
         try {
           await _downloadModelFile(
             url,
             destination,
             spec,
             onProgress,
-            dio: _insecureModelDio,
-            insecure: true,
+            cancelToken: token,
           );
+          if (token.isCancelled) throw StateError('已取消');
           await _prewarmWhisper(destination.path, onProgress);
           return destination.path;
-        } catch (fallbackError, fallbackStack) {
+        } catch (error, stack) {
+          if (token.isCancelled) throw StateError('已取消');
           AppLogger.instance.warn(
             'media-model',
-            'Checksum fallback failed',
-            error: fallbackError,
-            stackTrace: fallbackStack,
+            'Model download failed',
+            error: error,
+            stackTrace: stack,
             data: {'url': url, 'tier': tier},
           );
+          if (!_isCertificateError(error)) continue;
+
+          // Some Windows networks present an incomplete or intercepted TLS
+          // chain for the Hugging Face mirrors. Retry once without certificate
+          // verification, then require the pinned SHA-256 to match.
+          AppLogger.instance.warn(
+            'media-model',
+            'TLS verification failed; retrying with checksum fallback',
+            data: {'url': url, 'tier': tier},
+          );
+          try {
+            await _downloadModelFile(
+              url,
+              destination,
+              spec,
+              onProgress,
+              dio: _insecureModelDio,
+              insecure: true,
+              cancelToken: token,
+            );
+            if (token.isCancelled) throw StateError('已取消');
+            await _prewarmWhisper(destination.path, onProgress);
+            return destination.path;
+          } catch (fallbackError, fallbackStack) {
+            if (token.isCancelled) throw StateError('已取消');
+            AppLogger.instance.warn(
+              'media-model',
+              'Checksum fallback failed',
+              error: fallbackError,
+              stackTrace: fallbackStack,
+              data: {'url': url, 'tier': tier},
+            );
+          }
         }
       }
+      final logPath = AppLogger.instance.logFilePath;
+      throw MediaModelDownloadException(
+        '模型下载失败，请检查网络或代理后重试。'
+        '${logPath == null ? '' : '\n详细日志：$logPath'}',
+      );
+    } finally {
+      if (identical(_modelCancelToken, token)) _modelCancelToken = null;
     }
-    final logPath = AppLogger.instance.logFilePath;
-    throw MediaModelDownloadException(
-      '模型下载失败，请检查网络或代理后重试。'
-      '${logPath == null ? '' : '\n详细日志：$logPath'}',
+  }
+
+  /// Imports a `ggml-*.bin` the user obtained by other means (browser, aria2,
+  /// another machine). Size and SHA-256 are verified before anything replaces
+  /// the installed model.
+  Future<String> importModelFile(
+    File source,
+    String tier, {
+    void Function(MediaProgress progress)? onProgress,
+  }) async {
+    final spec = whisperModelSpec(tier);
+    if (spec == null) {
+      throw StateError('不支持的 Whisper 模型：$tier');
+    }
+    if (!source.existsSync()) {
+      throw StateError('找不到模型文件');
+    }
+    final length = await source.length();
+    if (length != spec.bytes) {
+      throw StateError('模型大小不匹配：$length / ${spec.bytes}');
+    }
+    onProgress?.call(
+      const MediaProgress(
+        stage: 'model',
+        message: '正在校验模型文件…',
+        fraction: 0.5,
+      ),
     );
+    final digest = await sha256.bind(source.openRead()).first;
+    if (digest.toString() != spec.sha256) {
+      throw StateError('模型 SHA-256 校验失败');
+    }
+    await modelsDirectory.create(recursive: true);
+    final destination = File(p.join(modelsDirectory.path, spec.fileName));
+    final temp = File('${destination.path}.import');
+    await source.copy(temp.path);
+    if (destination.existsSync()) await destination.delete();
+    await temp.rename(destination.path);
+    AppLogger.instance.info(
+      'media-model',
+      'Model imported',
+      data: {'tier': tier, 'bytes': length, 'from': source.path},
+    );
+    onProgress?.call(
+      const MediaProgress(
+        stage: 'model',
+        message: '模型已导入',
+        fraction: 1,
+      ),
+    );
+    return destination.path;
   }
 
   /// Runs a single silent inference so Metal compiles its kernels (about a
@@ -1345,11 +1428,11 @@ class MediaToolManager {
     void Function(MediaProgress progress)? onProgress, {
     Dio? dio,
     bool insecure = false,
+    CancelToken? cancelToken,
   }) async {
     final client = dio ?? _dio;
     final temp = File('${destination.path}.part');
-    if (temp.existsSync()) await temp.delete();
-    var lastLogged = -1;
+    final resumeFrom = temp.existsSync() ? await temp.length() : 0;
     final stopwatch = Stopwatch()..start();
     AppLogger.instance.info(
       'media-model',
@@ -1358,39 +1441,17 @@ class MediaToolManager {
         'tier': spec.tier,
         'url': url,
         'bytes': spec.bytes,
+        'resumeFrom': resumeFrom,
         'insecureTls': insecure,
       },
     );
-    await client.download(
+    await _downloadResumable(
+      client,
       url,
-      temp.path,
-      options: Options(receiveTimeout: const Duration(hours: 2)),
-      onReceiveProgress: (received, total) {
-        final expected = total > 0 ? total : spec.bytes;
-        final percent = expected > 0
-            ? ((received / expected) * 100).clamp(0, 100).toInt()
-            : 0;
-        if (percent == 100 || percent >= lastLogged + 25) {
-          lastLogged = percent;
-          AppLogger.instance.info(
-            'media-model',
-            'Model download progress',
-            data: {
-              'tier': spec.tier,
-              'percent': percent,
-              'received': received,
-              'expected': expected,
-            },
-          );
-        }
-        onProgress?.call(
-          MediaProgress(
-            stage: 'model',
-            message: '下载 Whisper 模型… $percent%',
-            fraction: percent / 100,
-          ),
-        );
-      },
+      temp,
+      'Whisper 模型',
+      onProgress,
+      cancelToken: cancelToken,
     );
     onProgress?.call(
       const MediaProgress(stage: 'model', message: '正在校验模型…', fraction: 1),

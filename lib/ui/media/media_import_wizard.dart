@@ -1,6 +1,7 @@
 // Copyright (c) 2026 litongshuai
 // SPDX-License-Identifier: Apache-2.0
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -57,6 +58,8 @@ class _MediaImportDialogState extends State<MediaImportDialog> {
   double? _progressValue;
   Map<MediaTool, MediaToolInfo> _tools = {};
   NvidiaGpu? _nvidia;
+  Timer? _progressThrottle;
+  MediaProgress? _pendingProgress;
   String _modelTier = 'base';
   String _formatMode = MediaFormatModes.balanced;
   String _language = defaultTranscriptionLanguage;
@@ -111,6 +114,7 @@ class _MediaImportDialogState extends State<MediaImportDialog> {
 
   @override
   void dispose() {
+    _progressThrottle?.cancel();
     _url.dispose();
     _titleController.dispose();
     _logScroll.dispose();
@@ -321,6 +325,50 @@ class _MediaImportDialogState extends State<MediaImportDialog> {
     }
   }
 
+  Future<void> _importModelFromFile() async {
+    final picked = await FilePicker.pickFile(type: FileType.any);
+    final path = picked?.path;
+    if (path == null) return;
+    final tools = AppScope.servicesOf(context).mediaTools;
+    setState(() {
+      _installingTools = true;
+      _error = null;
+    });
+    try {
+      await tools.importModelFile(
+        File(path),
+        _modelTier,
+        onProgress: (progress) {
+          if (mounted) {
+            setState(() {
+              _progress = progress;
+              _progressValue = progress.fraction;
+            });
+          }
+        },
+      );
+      if (mounted) {
+        setState(() => _log.add('已导入 ${_modelTier} 模型'));
+      }
+    } catch (error, stack) {
+      AppLogger.instance.error(
+        'media-import',
+        'Model import failed',
+        error: error,
+        stackTrace: stack,
+      );
+      if (mounted) setState(() => _error = '模型导入失败：$error');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _installingTools = false;
+          _progress = null;
+          _progressValue = null;
+        });
+      }
+    }
+  }
+
   Future<void> _start() async {
     final services = AppScope.servicesOf(context);
     setState(() {
@@ -382,15 +430,24 @@ class _MediaImportDialogState extends State<MediaImportDialog> {
 
   void _onProgress(MediaProgress progress) {
     if (!mounted) return;
-    setState(() {
-      _progress = progress;
-      _progressValue = progress.fraction;
-      if (_log.isEmpty || _log.last != progress.message) {
-        _log.add(progress.message);
-        if (_log.length > 40) _log.removeAt(0);
-      }
+    _pendingProgress = progress;
+    // A 1.5 GB model at high speed can emit thousands of progress events per
+    // second; repainting the whole dialog for each one starves the UI thread.
+    _progressThrottle ??= Timer(const Duration(milliseconds: 80), () {
+      _progressThrottle = null;
+      final next = _pendingProgress;
+      _pendingProgress = null;
+      if (!mounted || next == null) return;
+      setState(() {
+        _progress = next;
+        _progressValue = next.fraction;
+        if (_log.isEmpty || _log.last != next.message) {
+          _log.add(next.message);
+          if (_log.length > 40) _log.removeAt(0);
+        }
+      });
+      _scheduleLogScroll();
     });
-    _scheduleLogScroll();
   }
 
   /// Keep the newest line visible when the log overflows. Jumping (rather than
@@ -470,6 +527,7 @@ class _MediaImportDialogState extends State<MediaImportDialog> {
                 ? () {
                     _cancel.cancel('用户关闭');
                     AppScope.servicesOf(context).mediaImport.cancel();
+                    Navigator.of(context).pop();
                   }
                 : () => Navigator.of(context).pop(),
             icon: const Icon(Icons.close_rounded, size: 18),
@@ -858,7 +916,25 @@ class _MediaImportDialogState extends State<MediaImportDialog> {
           },
           onChanged: (value) => setState(() => _modelTier = value),
         ),
-        const SizedBox(height: 16),
+        Row(
+          children: [
+            TextButton.icon(
+              onPressed: _installingTools ? null : _importModelFromFile,
+              icon: const Icon(Icons.file_open_outlined, size: 16),
+              label: const Text('从文件导入模型'),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '支持 ggml 模型文件，需与所选模型档位一致',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: palette.textTertiary,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
         Text(
           '识别语言',
           style: Theme.of(

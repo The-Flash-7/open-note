@@ -1116,5 +1116,8 @@ class MediaImportService {
   Future<void> cancel() async {
     _activeProcess?.kill();
     _activeProcess = null;
+    // Model downloads are HTTP streams, not child processes; cancel them too so
+    // the dialog closes immediately instead of looking frozen.
+    tools.cancelModelDownload();
   }
 }

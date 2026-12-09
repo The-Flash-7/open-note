@@ -7,6 +7,8 @@ import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/logger.dart';
+
 /// RPC client used by the secondary panel window. It never touches the
 /// database directly; every action is forwarded to the main engine.
 class TrayPanelClient {
@@ -24,7 +26,19 @@ class TrayPanelClient {
   );
 
   Future<void> init() async {
-    await _events.setMethodCallHandler(_handleEvent);
+    try {
+      await _events.setMethodCallHandler(_handleEvent);
+    } catch (error, stack) {
+      // Re-creating the panel window in the same engine used to throw
+      // CHANNEL_LIMIT_REACHED here and surface as an uncaught zone error. Keep
+      // the panel usable and record why event delivery may be degraded.
+      AppLogger.instance.warn(
+        'tray',
+        'Tray panel event channel already bound',
+        error: error,
+        stackTrace: stack,
+      );
+    }
     await _ready();
   }
 
