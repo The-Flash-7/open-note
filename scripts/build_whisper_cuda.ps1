@@ -69,7 +69,10 @@ $configureArgs = @("-S", $src, "-B", $build) + $generatorArgs + @(
   "-DCMAKE_CUDA_COMPILER=$(Join-Path $cudaRoot 'bin\nvcc.exe')",
   "-DGGML_NATIVE=OFF",
   "-DGGML_CUDA=ON",
-  "-DCMAKE_CUDA_ARCHITECTURES=61;75;86;89",
+  # SASS for Pascal/Turing/Ampere/Ada, plus PTX for a future generation
+  # (RTX 50 and later): PTX is tiny to compile and lets the driver JIT on cards
+  # that are not in this list, instead of failing with "no kernel image".
+  "-DCMAKE_CUDA_ARCHITECTURES=61;75;86;89;89-virtual",
   "-DWHISPER_BUILD_TESTS=OFF",
   "-DWHISPER_BUILD_SERVER=OFF",
   "-DWHISPER_BUILD_EXAMPLES=ON"
@@ -118,4 +121,6 @@ $zip = "dist\OpenNote-v$appVersion-whisper-cuda-win-x64.zip"
 if (Test-Path $zip) { Remove-Item -Force $zip }
 Compress-Archive -Path (Join-Path $pack "*") -DestinationPath $zip -CompressionLevel Optimal
 
-Write-Host "Created $zip ({0:N0} MB)" -f ((Get-Item $zip).Length / 1MB)
+# `-f` after Write-Host binds to -ForegroundColor, not the format operator;
+# parenthesising the expression keeps it a format string.
+Write-Host ("Created $zip ({0:N0} MB)" -f ((Get-Item $zip).Length / 1MB))

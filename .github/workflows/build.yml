@@ -217,7 +217,11 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .build/whisper-cuda
-          key: whisper-cuda-${{ hashFiles('scripts/build_whisper_cuda.ps1') }}
+          # Stable key on purpose: a full CUDA compile takes ~40 min, so editing
+          # the script (log messages, etc.) must not throw the build away.
+          # Bump this whenever whisper version, CUDA version, the architecture
+          # list or compile flags change.
+          key: whisper-cuda-v1.9.6-cu12.4-61.75.86.89-ptx89
 
       - name: Install CUDA toolkit
         uses: Jimver/cuda-toolkit@v0.2.20
