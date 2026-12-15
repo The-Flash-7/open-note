@@ -19,12 +19,33 @@ class AppDelegate: FlutterAppDelegate, UNUserNotificationCenterDelegate {
   private var pdfResult: FlutterResult?
   private var pdfTimeout: DispatchWorkItem?
 
+  override func applicationWillFinishLaunching(_ notification: Notification) {
+    super.applicationWillFinishLaunching(notification)
+    // Pick the policy before the window server commits the launch so a login
+    // launch does not briefly add a Dock tile that immediately disappears.
+    if ProcessInfo.processInfo.arguments.contains("--hidden") {
+      NSApp.setActivationPolicy(.accessory)
+    }
+  }
+
   override func applicationDidFinishLaunching(_ notification: Notification) {
-    // OpenNote lives in the menu bar, but it should also keep a normal Dock
-    // tile for as long as it is running. Closing the main window hides it;
-    // only Quit removes the tile. The tray panel's secondary engine must not
-    // switch the shared app to .accessory (which also steals focus).
-    NSApp.setActivationPolicy(.regular)
+    // A normal launch owns a Dock tile while its window is open. Closing the
+    // window switches to .accessory (done by window_manager.setSkipTaskbar);
+    // only the tray remains until the user reopens the window or quits. A
+    // login launch with --hidden starts there directly.
+    let startsHidden = ProcessInfo.processInfo.arguments.contains("--hidden")
+    NSApp.setActivationPolicy(startsHidden ? .accessory : .regular)
+    if startsHidden {
+      mainFlutterWindow?.alphaValue = 0
+      mainFlutterWindow?.ignoresMouseEvents = true
+      // The nib window can be ordered by AppKit just after this delegate call.
+      // Hide it now and once more on the next run-loop turn so a hidden login
+      // launch never leaves a visible or click-blocking window behind.
+      mainFlutterWindow?.orderOut(nil)
+      DispatchQueue.main.async { [weak self] in
+        self?.mainFlutterWindow?.orderOut(nil)
+      }
+    }
 
     // Spawning a missing binary can raise SIGPIPE on the platform thread and
     // kill the app without a crash report. Ignore it at the native layer.
@@ -406,11 +427,17 @@ class AppDelegate: FlutterAppDelegate, UNUserNotificationCenterDelegate {
     DispatchQueue.main.async { result(value) }
   }
 
+  /// Sends a regular system notification.
+  ///
+  /// macOS decides whether a notification uses the banner or alert style from
+  /// the user's notification settings, and an app cannot force the persistent
+  /// "alert" style. OpenNote therefore leaves delivery and presentation to the
+  /// system instead of drawing its own card.
   private func notify(title: String, body: String, result: @escaping FlutterResult) {
     let center = UNUserNotificationCenter.current()
     center.requestAuthorization(options: [.alert, .badge, .sound]) { granted, _ in
       if !granted {
-        DispatchQueue.main.async { result(false) }
+        self.finishOnMain(result, false)
         return
       }
       let content = UNMutableNotificationContent()
@@ -418,12 +445,12 @@ class AppDelegate: FlutterAppDelegate, UNUserNotificationCenterDelegate {
       content.body = body
       content.sound = .default
       let request = UNNotificationRequest(
-        identifier: UUID().uuidString,
+        identifier: "opennote-\(UUID().uuidString)",
         content: content,
         trigger: nil
       )
       center.add(request) { error in
-        DispatchQueue.main.async { result(error == nil) }
+        self.finishOnMain(result, error == nil)
       }
     }
   }
@@ -709,13 +736,18 @@ class AppDelegate: FlutterAppDelegate, UNUserNotificationCenterDelegate {
     _ sender: NSApplication,
     hasVisibleWindows flag: Bool
   ) -> Bool {
-    if !flag || mainFlutterWindow?.isMiniaturized == true {
-      if mainFlutterWindow?.isMiniaturized == true {
-        mainFlutterWindow?.deminiaturize(nil)
-      }
-      mainFlutterWindow?.makeKeyAndOrderFront(nil)
-      NSApp.activate(ignoringOtherApps: true)
+    // Reopening from Finder/Spotlight also leaves background mode: restore
+    // the Dock tile, the regular activation policy and the window's visibility
+    // before showing. A login launch keeps the window ordered out and fully
+    // transparent, so this must run even if AppKit thinks a window exists.
+    NSApp.setActivationPolicy(.regular)
+    mainFlutterWindow?.alphaValue = 1
+    mainFlutterWindow?.ignoresMouseEvents = false
+    if mainFlutterWindow?.isMiniaturized == true {
+      mainFlutterWindow?.deminiaturize(nil)
     }
+    mainFlutterWindow?.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
     return true
   }
 

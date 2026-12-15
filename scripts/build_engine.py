@@ -49,7 +49,10 @@ def refresh_zip() -> None:
                 continue
             if "__pycache__" in path.parts or path.suffix == ".pyc":
                 continue
-            archive.write(path, path.relative_to(ENGINE).as_posix())
+            relative = path.relative_to(ENGINE)
+            if relative.parts and relative.parts[0] == "tests":
+                continue
+            archive.write(path, relative.as_posix())
     print(f"Refreshed {ZIP_PATH} ({ZIP_PATH.stat().st_size} bytes)")
 
 
@@ -179,6 +182,10 @@ def main() -> None:
             "onnxruntime",
             "--collect-all",
             "tokenizers",
+            "--collect-data",
+            "pdfminer",
+            "--collect-data",
+            "pdfplumber",
             # OpenNote does not quantize models at runtime; pulling in the
             # quantization helper only drags the optional `onnx` package into
             # PyInstaller's analysis and produces a misleading warning.

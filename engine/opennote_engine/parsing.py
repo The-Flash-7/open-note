@@ -58,6 +58,23 @@ def parse_path(path: str, allowed_root: Optional[str] = None) -> dict:
 
 def _parse_pdf(data: bytes) -> dict:
     import io
+    import logging
+
+    from .pdf_markdown import pdf_to_markdown
+
+    try:
+        result = pdf_to_markdown(data)
+        if result.markdown.strip():
+            return {
+                "text": result.markdown,
+                "markdown": result.markdown,
+                "pages": result.pages,
+                "metadata": {"type": "pdf", "layout": "structured"},
+            }
+    except Exception as error:  # pragma: no cover - exercised with real PDFs
+        logging.getLogger(__name__).warning(
+            "Structured PDF extraction failed, falling back to pypdf: %s", error
+        )
 
     from pypdf import PdfReader
 
@@ -70,8 +87,9 @@ def _parse_pdf(data: bytes) -> dict:
         "text": text,
         "markdown": text,
         "pages": len(pages),
-        "metadata": {"type": "pdf"},
+        "metadata": {"type": "pdf", "layout": "plain"},
     }
+
 
 
 def _parse_docx(data: bytes) -> dict:

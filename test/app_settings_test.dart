@@ -27,6 +27,31 @@ void main() {
       final settings = AppSettings.fromJson(const {'autoCheckUpdate': false});
       expect(settings.autoCheckUpdate, isFalse);
     });
+
+    test('auto start defaults on, survives storage and can be turned off', () {
+      expect(const AppSettings().autoStart, isTrue);
+      final legacy = AppSettings.fromJson(const {'locale': 'zh'});
+      expect(legacy.autoStart, isTrue);
+      final disabled = AppSettings.fromJson(const {'autoStart': false});
+      expect(disabled.autoStart, isFalse);
+      expect(AppSettings.fromJson(disabled.toJson()).autoStart, isFalse);
+    });
+
+    test('announcement acknowledgements and mutes survive storage', () {
+      final settings = AppSettings.fromJson(const {
+        'acknowledgedAnnouncements': ['notice-1@3.3.1', 'notice-1@3.3.1'],
+        'mutedAnnouncements': ['notice-2'],
+      });
+      expect(settings.acknowledgedAnnouncements, ['notice-1@3.3.1']);
+      expect(settings.mutedAnnouncements, ['notice-2']);
+      final restored = AppSettings.fromJson(settings.toJson());
+      expect(restored.acknowledgedAnnouncements, ['notice-1@3.3.1']);
+      expect(restored.mutedAnnouncements, ['notice-2']);
+      expect(
+        AppSettings.fromJson(const {'locale': 'zh'}).acknowledgedAnnouncements,
+        isEmpty,
+      );
+    });
   });
 
   group('editor layout', () {

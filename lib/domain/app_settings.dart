@@ -52,6 +52,9 @@ class AppSettings {
     this.analyticsEnabled = false,
     this.autoTitle = true,
     this.autoCheckUpdate = true,
+    this.autoStart = true,
+    this.acknowledgedAnnouncements = const [],
+    this.mutedAnnouncements = const [],
     this.defaultNoteFormat = NoteFormat.plainText,
     this.exportDirectory = '',
     this.editorMode = 'preview',
@@ -110,6 +113,19 @@ class AppSettings {
   /// Check GitHub Releases once per launch and surface a new version in
   /// Settings → About.
   final bool autoCheckUpdate;
+
+  /// Start silently at login (in the tray) so reminders and automations keep
+  /// running without a window. Defaults to on for new and existing users;
+  /// turning it off stops all background reminders once the app is closed.
+  final bool autoStart;
+
+  /// Keys of announcements the user dismissed with 「知道了」 for a specific
+  /// id+version. A future feed revision with a new version can show again.
+  final List<String> acknowledgedAnnouncements;
+
+  /// Stable announcement identities the user chose 「不再提醒」 for. These
+  /// stay hidden across future app and feed versions.
+  final List<String> mutedAnnouncements;
 
   /// Format used by the new-note button and ⌘N. Plain text is the default so
   /// a fresh note does not turn typed asterisks into accidental formatting.
@@ -200,6 +216,9 @@ class AppSettings {
     bool? reduceMotion,
     bool? autoTitle,
     bool? autoCheckUpdate,
+    bool? autoStart,
+    List<String>? acknowledgedAnnouncements,
+    List<String>? mutedAnnouncements,
     NoteFormat? defaultNoteFormat,
     String? exportDirectory,
     String? editorMode,
@@ -262,6 +281,10 @@ class AppSettings {
       reduceMotion: reduceMotion ?? this.reduceMotion,
       autoTitle: autoTitle ?? this.autoTitle,
       autoCheckUpdate: autoCheckUpdate ?? this.autoCheckUpdate,
+      autoStart: autoStart ?? this.autoStart,
+      acknowledgedAnnouncements:
+          acknowledgedAnnouncements ?? this.acknowledgedAnnouncements,
+      mutedAnnouncements: mutedAnnouncements ?? this.mutedAnnouncements,
       defaultNoteFormat: defaultNoteFormat ?? this.defaultNoteFormat,
       exportDirectory: exportDirectory ?? this.exportDirectory,
       editorMode: editorMode ?? this.editorMode,
@@ -320,6 +343,9 @@ class AppSettings {
     'reduceMotion': reduceMotion,
     'autoTitle': autoTitle,
     'autoCheckUpdate': autoCheckUpdate,
+    'autoStart': autoStart,
+    'acknowledgedAnnouncements': acknowledgedAnnouncements,
+    'mutedAnnouncements': mutedAnnouncements,
     'defaultNoteFormat': defaultNoteFormat.name,
     'exportDirectory': exportDirectory,
     'editorMode': editorMode,
@@ -381,6 +407,9 @@ class AppSettings {
       reduceMotion: Json.asBool(json['reduceMotion']),
       autoTitle: Json.asBool(json['autoTitle'], fallback: true),
       autoCheckUpdate: Json.asBool(json['autoCheckUpdate'], fallback: true),
+      autoStart: Json.asBool(json['autoStart'], fallback: true),
+      acknowledgedAnnouncements: _stringList(json['acknowledgedAnnouncements']),
+      mutedAnnouncements: _stringList(json['mutedAnnouncements']),
       defaultNoteFormat: NoteFormat.values.firstWhere(
         (format) => format.name == json['defaultNoteFormat'],
         orElse: () => NoteFormat.plainText,
@@ -413,6 +442,16 @@ class AppSettings {
       analyticsEnabled: Json.asBool(json['analyticsEnabled']),
       extra: Json.asMap(json['extra']),
     );
+  }
+
+  static List<String> _stringList(Object? raw) {
+    if (raw is! List) return const [];
+    final values = <String>[];
+    for (final item in raw) {
+      final value = item?.toString().trim() ?? '';
+      if (value.isNotEmpty && !values.contains(value)) values.add(value);
+    }
+    return values;
   }
 
   factory AppSettings.initial() {

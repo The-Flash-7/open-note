@@ -694,6 +694,18 @@ class AppLocalizations {
     "软件更新": "Software update",
     "有新版本": "Update available",
     "已是最新": "Up to date",
+    "公告": "Announcement",
+    "知道了": "Got it",
+    "不再提醒": "Don't remind me again",
+    "自动检查更新": "Automatically check for updates",
+    "任务到点时发送系统通知，横幅样式可在系统设置中调整":
+        "Send a system notification when a task is due; the banner style can be changed in System Settings.",
+    "任务到点时发送常驻通知，需手动关闭":
+        "Send a persistent notification when a task is due, dismissed manually.",
+    "每次启动时从 OpenNote 更新服务检查新版本（GitHub 作为备用更新源），有更新会在窗口边角提示":
+        "Check the OpenNote update service for a new release at launch (GitHub is the fallback), with an update prompt in the window corner.",
+    "检查更新会先访问 OpenNote 更新服务，不可用时回落到 GitHub；如果当前网络访问不了，可以稍后再试。这不影响笔记、Cici 和本地引擎的正常使用。":
+        "Update checks try the OpenNote update service first and fall back to GitHub. If neither is reachable, try again later. Notes, Cici and local engines keep working.",
     "准备模型": "Preparing model",
     "提取音频": "Extracting audio",
     "本地转录": "Local transcription",

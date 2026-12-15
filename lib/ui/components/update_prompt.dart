@@ -2,8 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:flutter/material.dart' hide Text;
-import 'package:flutter_markdown/flutter_markdown.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/update_controller.dart';
 import '../../domain/app_release.dart';
@@ -12,6 +10,8 @@ import '../i18n/app_localizations.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_tokens.dart';
 import 'app_text.dart';
+import 'prompt_button_label.dart';
+import 'prompt_markdown.dart';
 
 /// A small unread marker for Settings and navigation entries.
 class UpdateDot extends StatelessWidget {
@@ -214,81 +214,7 @@ class UpdatePromptCard extends StatelessWidget {
               ),
             )
           else
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 92),
-              child: ClipRect(
-                child: ShaderMask(
-                  blendMode: BlendMode.dstIn,
-                  shaderCallback: (bounds) => const LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Colors.black, Colors.black, Colors.transparent],
-                    stops: [0, 0.72, 1],
-                  ).createShader(bounds),
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.only(bottom: 7),
-                    child: MarkdownBody(
-                      data: notes,
-                      selectable: false,
-                      fitContent: true,
-                      onTapLink: (text, href, title) async {
-                        final uri = Uri.tryParse(href ?? '');
-                        if (uri != null) {
-                          await launchUrl(
-                            uri,
-                            mode: LaunchMode.externalApplication,
-                          );
-                        }
-                      },
-                      styleSheet:
-                          MarkdownStyleSheet.fromTheme(
-                            Theme.of(context),
-                          ).copyWith(
-                            p: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: palette.textSecondary,
-                              height: 1.5,
-                              fontSize: 11.5,
-                            ),
-                            h1: Theme.of(context).textTheme.labelLarge
-                                ?.copyWith(
-                                  fontSize: 12,
-                                  color: palette.textPrimary,
-                                ),
-                            h2: Theme.of(context).textTheme.labelLarge
-                                ?.copyWith(
-                                  fontSize: 12,
-                                  color: palette.textPrimary,
-                                ),
-                            h3: Theme.of(context).textTheme.labelLarge
-                                ?.copyWith(
-                                  fontSize: 11.5,
-                                  color: palette.textPrimary,
-                                ),
-                            listBullet: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: palette.textSecondary,
-                                  height: 1.5,
-                                  fontSize: 11.5,
-                                ),
-                            code: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: palette.textPrimary,
-                                  backgroundColor: palette.surface,
-                                  fontFamily: AppTokens.monoFamily,
-                                  fontSize: 10.5,
-                                ),
-                            a: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: palette.brandStrong,
-                              decoration: TextDecoration.underline,
-                              fontSize: 11.5,
-                            ),
-                            blockSpacing: 5,
-                          ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+            PromptMarkdown(data: notes),
         ],
       ),
     );
@@ -320,7 +246,7 @@ class UpdatePromptCard extends StatelessWidget {
               ),
               TextButton(
                 onPressed: updates.cancelDownload,
-                child: const Text('取消'),
+                child: const PromptButtonLabel('取消'),
               ),
             ],
           ),
@@ -377,17 +303,17 @@ class UpdatePromptCard extends StatelessWidget {
         FilledButton.icon(
           onPressed: updates.openDownloaded,
           icon: const Icon(Icons.folder_open_rounded, size: 16),
-          label: const Text('打开安装包'),
+          label: const PromptButtonLabel('打开安装包'),
           style: _primaryStyle(context),
         ),
         TextButton(
           onPressed: updates.dismissUpdatePrompt,
-          child: const Text('稍后'),
+          child: const PromptButtonLabel('稍后'),
         ),
         if (release.htmlUrl.isNotEmpty)
           TextButton(
             onPressed: updates.openReleasePage,
-            child: const Text('发布页'),
+            child: const PromptButtonLabel('发布页'),
           ),
       ];
     }
@@ -396,17 +322,17 @@ class UpdatePromptCard extends StatelessWidget {
         FilledButton.icon(
           onPressed: updates.downloadAndInstall,
           icon: const Icon(Icons.refresh_rounded, size: 16),
-          label: const Text('重试下载'),
+          label: const PromptButtonLabel('重试下载'),
           style: _primaryStyle(context),
         ),
         TextButton(
           onPressed: updates.dismissUpdatePrompt,
-          child: const Text('稍后'),
+          child: const PromptButtonLabel('稍后'),
         ),
         if (release.htmlUrl.isNotEmpty)
           TextButton(
             onPressed: updates.openReleasePage,
-            child: const Text('发布页'),
+            child: const PromptButtonLabel('发布页'),
           ),
       ];
     }
@@ -415,12 +341,12 @@ class UpdatePromptCard extends StatelessWidget {
         FilledButton.icon(
           onPressed: updates.openReleasePage,
           icon: const Icon(Icons.open_in_new_rounded, size: 16),
-          label: const Text('打开发布页'),
+          label: const PromptButtonLabel('打开发布页'),
           style: _primaryStyle(context),
         ),
         TextButton(
           onPressed: updates.dismissUpdatePrompt,
-          child: const Text('稍后'),
+          child: const PromptButtonLabel('稍后'),
         ),
       ];
     }
@@ -428,17 +354,17 @@ class UpdatePromptCard extends StatelessWidget {
       FilledButton.icon(
         onPressed: updates.downloadAndInstall,
         icon: const Icon(Icons.download_rounded, size: 16),
-        label: const Text('下载并安装'),
+        label: const PromptButtonLabel('下载并安装'),
         style: _primaryStyle(context),
       ),
       TextButton(
         onPressed: updates.dismissUpdatePrompt,
-        child: const Text('稍后'),
+        child: const PromptButtonLabel('稍后'),
       ),
       if (release.htmlUrl.isNotEmpty)
         TextButton(
           onPressed: updates.openReleasePage,
-          child: const Text('发布页'),
+          child: const PromptButtonLabel('发布页'),
         ),
     ];
   }

@@ -14,6 +14,7 @@ import '../core/logger.dart';
 import '../core/platform_info.dart';
 import '../domain/app_settings.dart';
 import 'embedding_model_files.dart';
+import 'engine_installer.dart';
 
 /// Owns the optional local Python engine. The app must stay usable when the
 /// engine is missing, so every call has a deterministic fallback.
@@ -173,7 +174,9 @@ class PythonGateway extends ChangeNotifier {
   }
 
   String? _findExecutable(Directory supportDirectory) {
+    final current = EngineInstaller.currentBinary(supportDirectory);
     final candidates = <String>[
+      if (current.existsSync()) current.path,
       if (Platform.isWindows)
         p.join(supportDirectory.path, 'engine', 'opennote-engine.exe'),
       if (!Platform.isWindows)
@@ -264,6 +267,20 @@ class PythonGateway extends ChangeNotifier {
       AppLogger.instance.warn('python', 'POST $path failed', error: error);
       return null;
     }
+  }
+
+  /// Extracts text from a document through the bundled engine.
+  ///
+  /// [path] must live under the engine data directory; the engine rejects
+  /// paths outside it so a compromised token cannot read arbitrary files.
+  Future<String?> parseDocument(
+    String path, {
+    Duration timeout = const Duration(seconds: 180),
+  }) async {
+    if (!isRunning) return null;
+    final result = await post('/v1/parse', {'path': path}, timeout: timeout);
+    final text = result?['text'];
+    return text is String ? text : null;
   }
 
   Future<List<List<double>>?> embed(List<String> texts) async {

@@ -433,6 +433,16 @@ class _SettingsPageState extends State<SettingsPage> {
                 onChanged: (value) =>
                     store.patch((s) => s.copyWith(showThinking: value)),
               ),
+              if (PlatformInfo.detect().isDesktop) ...[
+                const SizedBox(height: 8),
+                _SwitchRow(
+                  title: '开机自动启动',
+                  description:
+                      '登录系统后在后台静默启动，不弹出窗口，让任务提醒和自动化按时运行；关闭后，OpenNote 未运行时这些功能会失效。',
+                  value: settings.autoStart,
+                  onChanged: (value) => _setAutoStart(context, value),
+                ),
+              ],
             ],
           ),
         ),
@@ -472,6 +482,31 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ],
     );
+  }
+
+  Future<void> _setAutoStart(BuildContext context, bool value) async {
+    final services = AppScope.servicesOf(context);
+    final store = services.settings;
+    await store.patch((s) => s.copyWith(autoStart: value));
+    final ok = await services.autoStart.apply(value);
+    if (!context.mounted) return;
+    if (ok) {
+      AppToast.show(
+        context,
+        value ? '已开启开机自启' : '已关闭开机自启',
+        type: AppToastType.success,
+      );
+      return;
+    }
+    // The switch must not claim a state the OS didn't accept.
+    await store.patch((s) => s.copyWith(autoStart: !value));
+    if (context.mounted) {
+      AppToast.show(
+        context,
+        '开机自启设置失败，请检查系统权限或应用所在位置',
+        type: AppToastType.warning,
+      );
+    }
   }
 
   Widget _memorySection(BuildContext context, AppSettings settings) {
@@ -959,7 +994,9 @@ class _SettingsPageState extends State<SettingsPage> {
             children: [
               _SwitchRow(
                 title: '启用提醒',
-                description: '任务到点时发送系统通知',
+                description: Platform.isMacOS
+                    ? '任务到点时发送系统通知，横幅样式可在系统设置中调整'
+                    : '任务到点时发送常驻通知，需手动关闭',
                 value: settings.notificationsEnabled,
                 onChanged: (value) =>
                     store.patch((s) => s.copyWith(notificationsEnabled: value)),
@@ -2180,7 +2217,8 @@ class _AboutUpdateCard extends StatelessWidget {
                   color: context.palette.danger,
                   text:
                       '${updates.error ?? '检查更新失败，请稍后重试。'}\n'
-                      '检查更新需要访问 GitHub；如果当前网络访问不了，可以稍后再试。'
+                      '检查更新会先访问 OpenNote 更新服务，不可用时回落到 GitHub；'
+                      '如果当前网络访问不了，可以稍后再试。'
                       '这不影响笔记、Cici 和本地引擎的正常使用。',
                 ),
               ],
@@ -2193,7 +2231,8 @@ class _AboutUpdateCard extends StatelessWidget {
               const SizedBox(height: 6),
               _SwitchRow(
                 title: '自动检查更新',
-                description: '每次启动时在后台检查 GitHub Releases，有更新会弹出提示并在设置里显示',
+                description:
+                    '每次启动时从 OpenNote 更新服务检查新版本（GitHub 作为备用更新源），有更新会在窗口边角提示',
                 value: updates.autoCheck,
                 onChanged: (value) => updates.setAutoCheck(value),
               ),

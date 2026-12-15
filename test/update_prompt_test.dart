@@ -10,9 +10,13 @@ import 'package:open_note/app/update_controller.dart';
 import 'package:open_note/core/security/secret_vault.dart';
 import 'package:open_note/data/database/app_database.dart';
 import 'package:open_note/data/database/settings_dao.dart';
+import 'package:open_note/domain/app_announcement.dart';
 import 'package:open_note/domain/app_release.dart';
+import 'package:open_note/domain/update_feed.dart';
 import 'package:open_note/services/settings_store.dart';
 import 'package:open_note/services/update_service.dart';
+import 'package:open_note/ui/components/announcement_prompt.dart';
+import 'package:open_note/ui/components/prompt_button_label.dart';
 import 'package:open_note/ui/components/update_prompt.dart';
 import 'package:open_note/ui/theme/app_theme.dart';
 
@@ -39,7 +43,7 @@ void main() {
     'a found release opens the prompt, and later keeps the pending dot',
     () async {
       final controller = UpdateController(
-        service: _FakeUpdateService(_release),
+        service: _FakeUpdateService(release: _release),
         settings: settings,
       );
       expect(controller.showUpdatePrompt, isFalse);
@@ -65,7 +69,7 @@ void main() {
     tester,
   ) async {
     final controller = UpdateController(
-      service: _FakeUpdateService(_release),
+      service: _FakeUpdateService(release: _release),
       settings: settings,
     );
     await controller.checkForUpdate();
@@ -96,9 +100,167 @@ void main() {
     expect(find.text('更新内容'), findsOneWidget);
     expect(find.text('下载并安装'), findsOneWidget);
     expect(find.text('稍后'), findsOneWidget);
+    expect(find.byType(PromptButtonLabel), findsNWidgets(3));
+    controller.dispose();
+  });
+
+  test(
+    'launch announcements do not depend on the automatic update switch',
+    () async {
+      await settings.patch((s) => s.copyWith(autoCheckUpdate: false));
+      final service = _FakeUpdateService(
+        release: _release,
+        announcements: [_announcement('notice-1', '3.3.1')],
+      );
+      final controller = UpdateController(service: service, settings: settings);
+      await controller.checkOnLaunch();
+
+      expect(service.updateChecks, 0);
+      expect(service.announcementChecks, 1);
+      expect(controller.release, isNull);
+      expect(controller.state, UpdateState.idle);
+      expect(controller.showUpdatePrompt, isFalse);
+      expect(controller.currentAnnouncement?.identity, 'notice-1');
+      controller.dispose();
+    },
+  );
+
+  test(
+    'launch with automatic updates on fetches both in one request',
+    () async {
+      final service = _FakeUpdateService(
+        release: _release,
+        announcements: [_announcement('notice-1', '3.3.1')],
+      );
+      final controller = UpdateController(service: service, settings: settings);
+      await controller.checkOnLaunch();
+
+      expect(service.updateChecks, 1);
+      expect(service.announcementChecks, 0);
+      expect(controller.release, isNotNull);
+      expect(controller.currentAnnouncement?.identity, 'notice-1');
+      controller.dispose();
+    },
+  );
+
+  test('acknowledging is per id+version and muting is per id', () async {
+    final acknowledged = _announcement('notice-1', '3.3.1');
+    final first = UpdateController(
+      service: _FakeUpdateService(announcements: [acknowledged]),
+      settings: settings,
+    );
+    await first.checkForUpdate();
+    expect(first.currentAnnouncement?.identity, 'notice-1');
+
+    final replay = UpdateController(
+      service: _FakeUpdateService(announcements: [acknowledged]),
+      settings: settings,
+    );
+    await first.acknowledgeAnnouncement();
+    expect(settings.settings.acknowledgedAnnouncements, ['notice-1@3.3.1']);
+    await replay.checkForUpdate();
+    expect(replay.currentAnnouncement, isNull);
+    first.dispose();
+
+    // The same id with a new feed version is a new notice.
+    final revised = _announcement('notice-1', '3.3.2');
+    final second = UpdateController(
+      service: _FakeUpdateService(announcements: [revised]),
+      settings: settings,
+    );
+    await second.checkForUpdate();
+    expect(second.currentAnnouncement?.identity, 'notice-1');
+    await second.muteAnnouncement();
+    expect(second.currentAnnouncement, isNull);
+    expect(settings.settings.mutedAnnouncements, ['notice-1']);
+    second.dispose();
+
+    // Muting persists across later versions of the same announcement.
+    final third = UpdateController(
+      service: _FakeUpdateService(
+        announcements: [_announcement('notice-1', '3.3.3')],
+      ),
+      settings: settings,
+    );
+    await third.checkForUpdate();
+    expect(third.currentAnnouncement, isNull);
+    third.dispose();
+    replay.dispose();
+  });
+
+  test('expired and anonymous announcements never surface', () async {
+    final expired = AppAnnouncement(
+      identity: 'old',
+      id: 'old',
+      version: '3.3.1',
+      title: '过期的公告',
+      body: '不应该出现',
+      expiresAt: DateTime.now().subtract(const Duration(minutes: 1)),
+    );
+    final noIdentity = AppAnnouncement.tryParse({
+      'title': '没有标识',
+      'body': '也没有版本',
+    });
+    expect(noIdentity, isNull);
+    final controller = UpdateController(
+      service: _FakeUpdateService(announcements: [expired]),
+      settings: settings,
+    );
+    await controller.checkForUpdate();
+    expect(controller.currentAnnouncement, isNull);
+    controller.dispose();
+  });
+
+  testWidgets('the announcement card offers both acknowledgement choices', (
+    tester,
+  ) async {
+    final controller = UpdateController(
+      service: _FakeUpdateService(
+        announcements: [_announcement('notice-1', '3.3.1')],
+      ),
+      settings: settings,
+    );
+    await controller.checkForUpdate();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        locale: const Locale('zh'),
+        supportedLocales: const [Locale('zh'), Locale('en')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 380,
+              child: AnnouncementPromptCard(updates: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('公告'), findsOneWidget);
+    expect(find.text('OpenNote 3.3.1 更新说明'), findsOneWidget);
+    expect(find.text('知道了'), findsOneWidget);
+    expect(find.text('不再提醒'), findsOneWidget);
+    expect(find.text('来自 OpenNote 更新服务'), findsNothing);
+    expect(find.byType(PromptButtonLabel), findsNWidgets(2));
     controller.dispose();
   });
 }
+
+AppAnnouncement _announcement(String id, String version) => AppAnnouncement(
+  identity: id,
+  id: id,
+  version: version,
+  title: 'OpenNote $version 更新说明',
+  body: '**感谢使用 OpenNote。** 这是一条用于测试的公告。',
+  publishedAt: DateTime.utc(2026, 12, 15),
+);
 
 final _release = AppRelease(
   version: '3.2.0',
@@ -112,11 +274,23 @@ final _release = AppRelease(
 );
 
 class _FakeUpdateService extends UpdateService {
-  _FakeUpdateService(this.release)
+  _FakeUpdateService({this.release, this.announcements = const []})
     : super(releasesUri: Uri.parse('https://example.test/releases'));
 
-  final AppRelease release;
+  final AppRelease? release;
+  final List<AppAnnouncement> announcements;
+  int updateChecks = 0;
+  int announcementChecks = 0;
 
   @override
-  Future<AppRelease?> checkForUpdate() async => release;
+  Future<UpdateCheckResult> check() async {
+    updateChecks++;
+    return UpdateCheckResult(release: release, announcements: announcements);
+  }
+
+  @override
+  Future<List<AppAnnouncement>> checkAnnouncements() async {
+    announcementChecks++;
+    return announcements;
+  }
 }

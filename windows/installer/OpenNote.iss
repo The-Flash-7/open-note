@@ -54,8 +54,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "..\..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\OpenNote"; Filename: "{app}\{#MyAppExeName}"
-Name: "{autodesktop}\OpenNote"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{autoprograms}\OpenNote"; Filename: "{app}\{#MyAppExeName}"; AppUserModelID: "net.zsdn.opennote"
+Name: "{autodesktop}\OpenNote"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon; AppUserModelID: "net.zsdn.opennote"
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch OpenNote"; Flags: nowait postinstall skipifsilent

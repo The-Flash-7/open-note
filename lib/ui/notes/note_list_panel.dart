@@ -13,6 +13,7 @@ import '../components/empty_state.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_tokens.dart';
 import 'category_manager.dart';
+import 'document_import_dialog.dart';
 import 'note_card.dart';
 import 'notes_controller.dart';
 
@@ -762,16 +763,31 @@ class _NoteListPanelState extends State<NoteListPanel> {
             ? '试试其他关键词，或让 Cici 帮你找'
             : '写下第一条想法，或让 Cici 帮你整理',
         action: controller.filter == NoteFilter.all && controller.query.isEmpty
-            ? FilledButton.icon(
-                onPressed: () async {
-                  final note = await controller.create();
-                  if (note != null && context.mounted) {
-                    widget.appState.selectNote(note.id);
-                    widget.onOpenNote?.call(note);
-                  }
-                },
-                icon: const Icon(Icons.add_rounded, size: 17),
-                label: const Text('新建笔记'),
+            ? Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  FilledButton.icon(
+                    onPressed: () async {
+                      final note = await controller.create();
+                      if (note != null && context.mounted) {
+                        widget.appState.selectNote(note.id);
+                        widget.onOpenNote?.call(note);
+                      }
+                    },
+                    icon: const Icon(Icons.add_rounded, size: 17),
+                    label: const Text('新建笔记'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => showDocumentImportDialog(
+                      context,
+                      appState: widget.appState,
+                    ),
+                    icon: const Icon(Icons.upload_file_rounded, size: 17),
+                    label: const Text('导入文档'),
+                  ),
+                ],
               )
             : null,
       );

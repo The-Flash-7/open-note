@@ -17,6 +17,7 @@ import '../../app/app_scope.dart';
 import '../../app/app_state.dart';
 import '../assistant/assistant_panel.dart';
 import '../assistant/chat_controller.dart';
+import '../components/announcement_prompt.dart';
 import '../components/assistant_dock.dart';
 import '../components/immersive_switcher.dart';
 import '../components/split_handle.dart';
@@ -24,6 +25,7 @@ import '../components/update_prompt.dart';
 import '../notes/category_manager.dart';
 import '../notes/notes_controller.dart';
 import '../media/media_import_wizard.dart';
+import '../notes/document_import_dialog.dart';
 import 'more_page.dart';
 import '../notes/notes_workspace.dart';
 import '../tasks/tasks_page.dart';
@@ -47,6 +49,7 @@ class _AppShellState extends State<AppShell> {
   AppCommands? _commands;
   bool _booted = false;
   bool _searchOpen = false;
+  bool _creatingNote = false;
 
   @override
   void initState() {
@@ -161,14 +164,26 @@ class _AppShellState extends State<AppShell> {
     await showMediaImportWizard(context);
   }
 
+  Future<void> _openDocumentImport() async {
+    await showDocumentImportDialog(
+      context,
+      appState: AppScope.stateOf(context),
+    );
+  }
+
   Future<void> _newNote() async {
     final notes = _notes;
-    if (notes == null) return;
-    final note = await notes.create();
-    if (!mounted) return;
-    final state = AppScope.stateOf(context);
-    state.setSection(AppSection.notes);
-    if (note != null) state.selectNote(note.id);
+    if (notes == null || _creatingNote) return;
+    _creatingNote = true;
+    try {
+      final note = await notes.create();
+      if (!mounted) return;
+      final state = AppScope.stateOf(context);
+      state.setSection(AppSection.notes);
+      if (note != null) state.selectNote(note.id);
+    } finally {
+      _creatingNote = false;
+    }
   }
 
   Future<void> _openSearch() async {
@@ -183,31 +198,6 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
-  Map<ShortcutActivator, VoidCallback> _shortcuts() => {
-    const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () =>
-        unawaited(_openSearch()),
-    const SingleActivator(LogicalKeyboardKey.keyK, control: true): () =>
-        unawaited(_openSearch()),
-    const SingleActivator(LogicalKeyboardKey.keyN, meta: true): () =>
-        unawaited(_newNote()),
-    const SingleActivator(LogicalKeyboardKey.keyN, control: true): () =>
-        unawaited(_newNote()),
-    const SingleActivator(
-      LogicalKeyboardKey.keyA,
-      meta: true,
-      shift: true,
-    ): () {
-      AppScope.stateOf(context).toggleImmersive();
-    },
-    const SingleActivator(
-      LogicalKeyboardKey.keyA,
-      control: true,
-      shift: true,
-    ): () {
-      AppScope.stateOf(context).toggleImmersive();
-    },
-  };
-
   @override
   Widget build(BuildContext context) {
     final notes = _notes;
@@ -217,7 +207,10 @@ class _AppShellState extends State<AppShell> {
     }
     final state = AppScope.stateOf(context);
     return AppShortcutScope(
-      bindings: _shortcuts(),
+      // Global shortcuts are dispatched by the HardwareKeyboard handler in
+      // initState. Binding the same keys here too made one key press run both
+      // handlers: ⌘N created two blank notes and ⌘⇧A toggled immersive twice.
+      bindings: const {},
       debugLabel: 'open-note-shortcuts',
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -263,6 +256,7 @@ class _AppShellState extends State<AppShell> {
           animation: updates,
           builder: (context, _) {
             final release = updates.release;
+            final announcement = updates.currentAnnouncement;
             return AnimatedSwitcher(
               duration: reduceMotion ? Duration.zero : AppTokens.motionNormal,
               switchInCurve: AppTokens.curveStandard,
@@ -277,7 +271,15 @@ class _AppShellState extends State<AppShell> {
                   child: child,
                 ),
               ),
-              child: updates.showUpdatePrompt && release != null
+              child: announcement != null
+                  ? SizedBox(
+                      key: ValueKey(
+                        'announcement-prompt-${announcement.acknowledgementKey}',
+                      ),
+                      width: cardWidth,
+                      child: AnnouncementPromptCard(updates: updates),
+                    )
+                  : updates.showUpdatePrompt && release != null
                   ? SizedBox(
                       key: ValueKey('update-prompt-${release.version}'),
                       width: cardWidth,
@@ -309,6 +311,7 @@ class _AppShellState extends State<AppShell> {
             onSearch: () => unawaited(_openSearch()),
             onNewNote: _newNote,
             onImportMedia: _openMediaImport,
+            onImportDocument: _openDocumentImport,
           ),
           Expanded(
             child: ImmersiveSwitcher(

@@ -43,6 +43,59 @@ class AppRelease {
     return value.split('+').first;
   }
 
+  /// Parses the release object in the self-hosted `latest.json` feed.
+  ///
+  /// The feed uses a platform-keyed `downloads` map instead of guessing from
+  /// asset names, so adding a platform does not require a client update. The
+  /// legacy GitHub parser below stays in place for the fallback path.
+  factory AppRelease.fromFeed(
+    Map<String, Object?> json, {
+    required String platformKey,
+  }) {
+    final tag = normalizeVersion(
+      (json['version'] ?? json['tag_name'] ?? '').toString(),
+    );
+    final downloads = json['downloads'];
+    Map<String, Object?>? asset;
+    if (downloads is Map) {
+      final selected = downloads[platformKey];
+      if (selected is Map) {
+        asset = selected.map((key, value) => MapEntry(key.toString(), value));
+      }
+    }
+    final url = (asset?['url'] ?? '').toString().trim();
+    final explicitName = (asset?['file'] ?? asset?['name'] ?? '')
+        .toString()
+        .trim();
+    final uri = Uri.tryParse(url);
+    final derivedName = uri != null && uri.pathSegments.isNotEmpty
+        ? uri.pathSegments.last
+        : '';
+    final published = DateTime.tryParse(
+      (json['published_at'] ?? '').toString(),
+    );
+    final name = (json['name'] ?? tag).toString().trim();
+    final page = (json['page_url'] ?? json['html_url'] ?? '').toString().trim();
+    final size = _asInt(asset?['size']);
+    final digest = _digest(asset?['sha256'] ?? asset?['digest']);
+    final assetName = explicitName.isEmpty ? derivedName : explicitName;
+    // A self-hosted release with no size or digest is incomplete: don't offer
+    // a download that can't be verified. The release page still remains usable.
+    final hasVerifiedAsset =
+        url.isNotEmpty && assetName.isNotEmpty && size > 0 && digest.isNotEmpty;
+    return AppRelease(
+      version: tag,
+      name: name.isEmpty ? tag : name,
+      notes: (json['notes'] ?? json['body'] ?? '').toString().trim(),
+      htmlUrl: page,
+      publishedAt: published ?? DateTime.fromMillisecondsSinceEpoch(0),
+      assetName: hasVerifiedAsset ? assetName : '',
+      downloadUrl: hasVerifiedAsset ? url : '',
+      assetSize: size,
+      assetDigest: digest,
+    );
+  }
+
   factory AppRelease.fromGitHub(
     Map<String, Object?> json, {
     required String assetExtension,
@@ -71,12 +124,19 @@ class AppRelease {
     );
   }
 
-  /// `digest` looks like `sha256:abcdef…`; anything else is ignored.
+  /// `digest` may be `sha256:abcdef…` or the bare hex value. Anything that
+  /// is not a complete SHA-256 is ignored so it can never pass validation by
+  /// accident.
   static String _digest(Object? raw) {
-    final value = (raw ?? '').toString().trim().toLowerCase();
-    if (!value.startsWith('sha256:')) return '';
-    final hex = value.substring(7);
-    return RegExp(r'^[0-9a-f]{64}$').hasMatch(hex) ? hex : '';
+    var value = (raw ?? '').toString().trim().toLowerCase();
+    if (value.startsWith('sha256:')) value = value.substring(7);
+    return RegExp(r'^[0-9a-f]{64}$').hasMatch(value) ? value : '';
+  }
+
+  static int _asInt(Object? raw) {
+    if (raw is int) return raw;
+    if (raw is num) return raw.toInt();
+    return int.tryParse((raw ?? '').toString()) ?? 0;
   }
 
   /// Prefer an asset whose name contains every platform/architecture keyword.

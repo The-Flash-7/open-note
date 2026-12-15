@@ -20,11 +20,13 @@ class AppTitleBar extends StatelessWidget {
     required this.onSearch,
     required this.onNewNote,
     required this.onImportMedia,
+    required this.onImportDocument,
   });
 
   final VoidCallback onSearch;
   final VoidCallback onNewNote;
   final VoidCallback onImportMedia;
+  final VoidCallback onImportDocument;
 
   @override
   Widget build(BuildContext context) {
@@ -74,6 +76,11 @@ class AppTitleBar extends StatelessWidget {
             ),
           _searchButton(context),
           const SizedBox(width: 8),
+          _ActionIcon(
+            icon: Icons.upload_file_outlined,
+            tooltip: context.tr('导入文档'),
+            onTap: onImportDocument,
+          ),
           _ActionIcon(
             icon: Icons.movie_creation_outlined,
             tooltip: context.tr('音视频转笔记'),

@@ -52,6 +52,8 @@ import '../data/database/note_dao.dart';
 import '../data/database/settings_dao.dart';
 import '../data/database/task_dao.dart';
 import '../services/attachment_store.dart';
+import '../services/desktop/auto_start_service.dart';
+import '../services/document_import_service.dart';
 import '../services/embedding_client.dart';
 import '../services/engine_installer.dart';
 import '../services/local_embedding_model.dart';
@@ -107,6 +109,8 @@ class AppServices {
     required this.profiles,
     required this.updateService,
     required this.updates,
+    required this.autoStart,
+    required this.documentImport,
   });
 
   final AppDatabase database;
@@ -147,6 +151,8 @@ class AppServices {
   final List<AgentProfile> profiles;
   final UpdateService updateService;
   final UpdateController updates;
+  final AutoStartService autoStart;
+  final DocumentImportService documentImport;
 
   static Future<AppServices> bootstrap() async {
     final database = await AppDatabase.open();
@@ -158,6 +164,12 @@ class AppServices {
     await vault.init();
     final settings = SettingsStore(dao: settingsDao, vault: vault);
     await settings.load();
+    final autoStart = AutoStartService();
+    // The setting defaults to on. Reconcile the OS entry once per launch so a
+    // moved app or a restored profile gets the login item back; this is
+    // fire-and-forget because it only writes a small file/registry value and
+    // must not delay the first frame.
+    unawaited(autoStart.apply(settings.settings.autoStart));
 
     final notes = NoteDao(database);
     final conversations = ConversationDao(database);
@@ -241,6 +253,14 @@ class AppServices {
       events: events,
       aiClient: () => settings.client(fast: true),
       web: web,
+    );
+
+    final documentImport = DocumentImportService(
+      notes: noteService,
+      attachments: attachmentStore,
+      python: python,
+      settings: () => settings.settings,
+      rootDirectory: database.rootDirectory,
     );
 
     final skillRegistry = SkillRegistry(dao: extensions, loader: SkillLoader());
@@ -464,6 +484,8 @@ class AppServices {
       profiles: AgentProfiles.all,
       updateService: updateService,
       updates: updates,
+      autoStart: autoStart,
+      documentImport: documentImport,
     );
   }
 
@@ -471,7 +493,7 @@ class AppServices {
   /// what is missing. The UI remains usable throughout.
   Future<void> warmUp() async {
     unawaited(_warmUpIndex());
-    unawaited(updates.checkIfEnabled());
+    unawaited(updates.checkOnLaunch());
     if (!settings.settings.ragEnabled) return;
     final started = await python.ensureStarted(
       supportDirectory: database.rootDirectory,

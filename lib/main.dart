@@ -112,6 +112,12 @@ Future<void> _initializeDiagnostics() async {
 
 Future<void> _bootstrap(List<String> args) async {
   final platform = PlatformInfo.detect();
+  // Login items launch with --hidden: OpenNote stays in the tray and never
+  // brings a window to the front during login.
+  final startHidden = platform.isDesktop && args.contains('--hidden');
+  if (startHidden) {
+    AppLogger.instance.info('app', 'Starting hidden (background launch)');
+  }
 
   if (platform.isDesktop) {
     final panelArguments = await _secondaryPanelArguments();
@@ -192,7 +198,9 @@ Future<void> _bootstrap(List<String> args) async {
       title: 'OpenNote',
       titleBarStyle: TitleBarStyle.hidden,
       backgroundColor: Colors.transparent,
-      skipTaskbar: false,
+      // A hidden login launch must not create a taskbar/Dock entry. Closing
+      // the main window later enters the same background mode.
+      skipTaskbar: startHidden,
     );
     await windowManager.waitUntilReadyToShow(options, () async {
       await windowManager.setPreventClose(true);
@@ -203,6 +211,11 @@ Future<void> _bootstrap(List<String> args) async {
           // A display may have disappeared between the probe and this call.
           // Showing at the default centered position is still fine.
         }
+      }
+      if (startHidden) {
+        // Stay in the tray. The remembered bounds are applied so the first
+        // explicit open lands where the user left it.
+        return;
       }
       await windowManager.show();
       if (savedWindow?.maximized == true) {
@@ -222,6 +235,20 @@ Future<void> _bootstrap(List<String> args) async {
 
   Future<void> showMain() async {
     if (!platform.isDesktop) return;
+    // Leave background mode before showing: this restores the Dock tile on
+    // macOS and the taskbar button on Windows/Linux. A login launch starts
+    // transparent and click-through, so restore those too.
+    if (Platform.isMacOS) {
+      try {
+        await windowManager.setOpacity(1);
+      } catch (_) {}
+      try {
+        await windowManager.setIgnoreMouseEvents(false);
+      } catch (_) {}
+    }
+    try {
+      await windowManager.setSkipTaskbar(false);
+    } catch (_) {}
     await windowManager.show();
     if (await windowManager.isMinimized()) {
       await windowManager.restore();
@@ -411,9 +438,19 @@ class _DesktopWindowListener with WindowListener {
   @override
   void onWindowClose() {
     // Closing the window is not quitting. Keep the process, the Python engine
-    // and any recording/transcription alive in the background.
+    // and any recording/transcription alive in the background, and drop the
+    // Dock/taskbar entry so background mode is visible only in the tray.
     _persistNow();
-    windowManager.hide();
+    unawaited(_enterBackground());
+  }
+
+  Future<void> _enterBackground() async {
+    try {
+      await windowManager.setSkipTaskbar(true);
+    } catch (_) {}
+    try {
+      await windowManager.hide();
+    } catch (_) {}
   }
 
   @override

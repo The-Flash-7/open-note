@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/app_info.dart';
+import '../core/logger.dart';
+import '../domain/app_announcement.dart';
 import '../domain/app_release.dart';
 import '../services/settings_store.dart';
 import '../services/update_service.dart';
@@ -39,10 +41,36 @@ class UpdateController extends ChangeNotifier {
   bool _installerOpened = false;
   bool _checkedThisSession = false;
   bool _promptDismissed = false;
+  List<AppAnnouncement> _announcements = const [];
+  final Set<String> _acknowledgedThisSession = {};
+  final Set<String> _mutedThisSession = {};
   CancelToken? _cancelToken;
 
   UpdateState get state => _state;
   AppRelease? get release => _release;
+  List<AppAnnouncement> get announcements => List.unmodifiable(_announcements);
+
+  /// The first active announcement the user has not acknowledged or muted.
+  /// The shell gives announcements the corner slot before an update prompt.
+  AppAnnouncement? get currentAnnouncement {
+    final now = DateTime.now();
+    final acknowledged = {
+      ...settings.settings.acknowledgedAnnouncements,
+      ..._acknowledgedThisSession,
+    };
+    final muted = {
+      ...settings.settings.mutedAnnouncements,
+      ..._mutedThisSession,
+    };
+    for (final announcement in _announcements) {
+      if (!announcement.isActiveAt(now)) continue;
+      if (muted.contains(announcement.identity)) continue;
+      if (acknowledged.contains(announcement.acknowledgementKey)) continue;
+      return announcement;
+    }
+    return null;
+  }
+
   double get progress => _progress;
   double get speedMbps => _speedMbps;
   int get receivedBytes => _received;
@@ -71,16 +99,40 @@ class UpdateController extends ChangeNotifier {
   /// "稍后" or closes it. Dots and the About page remain available.
   bool get showUpdatePrompt => hasPendingUpdate && !_promptDismissed;
 
+  bool get showAnnouncementPrompt => currentAnnouncement != null;
+
   bool get isBusy =>
       _state == UpdateState.checking || _state == UpdateState.downloading;
 
-  /// Called once from [AppServices.warmUp]. A second launch (or a manual check)
-  /// still works even when this was disabled.
-  Future<void> checkIfEnabled({bool silent = true}) async {
+  /// Called once from [AppServices.warmUp]. Announcements are independent of
+  /// the automatic-update switch: they are always read at launch. Version
+  /// checks only run when [autoCheck] is enabled.
+  Future<void> checkOnLaunch({bool silent = true}) async {
     if (_checkedThisSession) return;
     _checkedThisSession = true;
-    if (!autoCheck) return;
-    await checkForUpdate(silent: silent);
+    if (autoCheck) {
+      await checkForUpdate(silent: silent);
+    } else {
+      await _checkAnnouncements();
+    }
+  }
+
+  /// Best-effort announcement refresh when version checks are off. Failures
+  /// stay out of the update state so the About page does not report an update
+  /// error the user did not ask for.
+  Future<void> _checkAnnouncements() async {
+    try {
+      final announcements = await service.checkAnnouncements();
+      _announcements = announcements;
+      _notify();
+    } catch (error, stack) {
+      AppLogger.instance.warn(
+        'update',
+        'Announcement check failed',
+        error: error,
+        stackTrace: stack,
+      );
+    }
   }
 
   Future<void> checkForUpdate({bool silent = false}) async {
@@ -91,8 +143,10 @@ class UpdateController extends ChangeNotifier {
     _release = null;
     _notify();
     try {
-      final release = await service.checkForUpdate();
+      final result = await service.check();
+      final release = result.release;
       _release = release;
+      _announcements = result.announcements;
       _state = release == null ? UpdateState.upToDate : UpdateState.available;
       if (release != null) _promptDismissed = false;
     } catch (error) {
@@ -176,6 +230,37 @@ class UpdateController extends ChangeNotifier {
     if (!showUpdatePrompt) return;
     _promptDismissed = true;
     _notify();
+  }
+
+  /// 「知道了」: acknowledge this exact id+version. A later feed revision with
+  /// a new version can surface the same announcement again, while this version
+  /// will not nag on future launches.
+  Future<void> acknowledgeAnnouncement() async {
+    final announcement = currentAnnouncement;
+    if (announcement == null) return;
+    final key = announcement.acknowledgementKey;
+    _acknowledgedThisSession.add(key);
+    _notify();
+    await settings.patch((s) {
+      final keys = [...s.acknowledgedAnnouncements];
+      if (!keys.contains(key)) keys.add(key);
+      return s.copyWith(acknowledgedAnnouncements: keys);
+    });
+  }
+
+  /// 「不再提醒」: suppress the stable identity of this announcement across
+  /// future versions and feed revisions.
+  Future<void> muteAnnouncement() async {
+    final announcement = currentAnnouncement;
+    if (announcement == null) return;
+    final identity = announcement.identity;
+    _mutedThisSession.add(identity);
+    _notify();
+    await settings.patch((s) {
+      final ids = [...s.mutedAnnouncements];
+      if (!ids.contains(identity)) ids.add(identity);
+      return s.copyWith(mutedAnnouncements: ids);
+    });
   }
 
   Future<void> openDownloaded() async {

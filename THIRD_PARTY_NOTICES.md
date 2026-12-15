@@ -59,11 +59,16 @@ Direct dependencies:
 | ONNX Runtime | MIT |
 | Tokenizers | Apache-2.0 |
 | pypdf | BSD-3-Clause |
+| pdfplumber | MIT |
+| pdfminer.six | MIT |
+| pypdfium2 | Apache-2.0 OR BSD-3-Clause |
+| Pillow | MIT-CMU |
+| cryptography | Apache-2.0 OR BSD-3-Clause |
 | python-docx | MIT |
 | python-pptx | MIT |
 | MCP Python SDK | MIT |
 
-Transitive dependencies are predominantly MIT, BSD, Apache-2.0 and PSF-2.0.
+Transitive dependencies are predominantly MIT, BSD, Apache-2.0, PSF-2.0 and PDFium/BSD-compatible licenses.
 Two are MPL-2.0: `certifi` and `tqdm` (`tqdm` is MPL-2.0 AND MIT). Their
 license text is in [licenses/MPL-2.0.txt](licenses/MPL-2.0.txt).
 

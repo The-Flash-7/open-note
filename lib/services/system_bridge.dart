@@ -1,6 +1,7 @@
 // Copyright (c) 2026 litongshuai
 // SPDX-License-Identifier: Apache-2.0
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -325,7 +326,19 @@ class SystemBridge {
     final platform = PlatformInfo.detect();
     if (platform.kind == PlatformKind.linux) {
       try {
-        await Process.run('notify-send', [title, body]);
+        // Critical + never-expire keeps the notification visible until the
+        // user dismisses it, matching the desktop behavior.
+        await Process.run('notify-send', [
+          '-u',
+          'critical',
+          '-t',
+          '0',
+          '-a',
+          'OpenNote',
+          '--',
+          title,
+          body,
+        ]);
       } catch (_) {}
     } else if (platform.kind == PlatformKind.windows) {
       await _windowsToast(title, body);
@@ -334,21 +347,44 @@ class SystemBridge {
 
   Future<void> _windowsToast(String title, String body) async {
     try {
-      String escape(String value) => value.replaceAll("'", "''");
-      final script =
-          '''
+      // A normal Windows toast is dismissed by the shell after a few seconds.
+      // The reminder scenario is the OS-provided persistent type, and it is
+      // only honored when the toast has a button that activates in the
+      // background. The button is also the user's explicit "close" action.
+      const template = r'''
 [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
-\$template = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02)
-\$texts = \$template.GetElementsByTagName("text")
-\$texts.Item(0).AppendChild(\$template.CreateTextNode('${escape(title)}')) | Out-Null
-\$texts.Item(1).AppendChild(\$template.CreateTextNode('${escape(body)}')) | Out-Null
-\$toast = [Windows.UI.Notifications.ToastNotification]::new(\$template)
-[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('OpenNote').Show(\$toast)
+[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime] | Out-Null
+
+$errorActionPreference = 'Stop'
+$xml = '<toast scenario="reminder" duration="long"><visual><binding template="ToastGeneric"><text>__TITLE__</text><text>__BODY__</text></binding></visual><actions><action content="关闭" arguments="dismiss" activationType="background"/></actions></toast>'
+$document = New-Object Windows.Data.Xml.Dom.XmlDocument
+$document.LoadXml($xml)
+$toast = [Windows.UI.Notifications.ToastNotification]::new($document)
+try {
+  [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('net.zsdn.opennote').Show($toast)
+} catch {
+  # Developer builds do not have the Start Menu shortcut that registers our
+  # AppUserModelID. Borrow the built-in PowerShell identity so the notification
+  # still reaches the user instead of disappearing completely.
+  $fallback = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+  [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($fallback).Show($toast)
+}
 ''';
+      final script = template
+          .replaceAll('__TITLE__', _powershellXmlText(title))
+          .replaceAll('__BODY__', _powershellXmlText(body));
+      final stamp = DateTime.now().microsecondsSinceEpoch;
       final file = File(
-        '${Directory.systemTemp.path}${Platform.pathSeparator}opennote_toast.ps1',
+        '${Directory.systemTemp.path}${Platform.pathSeparator}opennote_toast_$stamp.ps1',
       );
-      await file.writeAsString(script);
+      // Windows PowerShell 5.1 reads BOM-less scripts in the ANSI codepage,
+      // which would mangle the Chinese close label.
+      await file.writeAsBytes([
+        0xEF,
+        0xBB,
+        0xBF,
+        ...utf8.encode(script),
+      ], flush: true);
       await Process.run('powershell', [
         '-NoProfile',
         '-ExecutionPolicy',
@@ -356,11 +392,20 @@ class SystemBridge {
         '-File',
         file.path,
       ]);
-      await file.delete();
+      try {
+        await file.delete();
+      } catch (_) {}
     } catch (_) {
       // Notifications are best-effort; the task remains in the app.
     }
   }
+
+  static String _powershellXmlText(String value) => value
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&apos;');
 
   Future<String?> _exportIcs({
     required String title,

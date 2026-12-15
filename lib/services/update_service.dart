@@ -11,7 +11,9 @@ import '../core/app_info.dart';
 import '../core/github_mirrors.dart';
 import '../core/logger.dart';
 import '../core/network_logging.dart';
+import '../domain/app_announcement.dart';
 import '../domain/app_release.dart';
+import '../domain/update_feed.dart';
 
 typedef UpdateProgress =
     void Function(double progress, double speedMbps, int received, int total);
@@ -25,22 +27,25 @@ class UpdateException implements Exception {
   String toString() => detail == null ? message : '$message（$detail）';
 }
 
-/// Talks to GitHub Releases and downloads the installer for this platform.
+/// Checks the self-hosted `latest.json` feed, downloads its installer and
+/// falls back to GitHub Releases when the feed is unreachable or malformed.
 ///
 /// The service has no UI state; [UpdateController] owns the state machine and
 /// Settings → About renders it.
 class UpdateService {
   /// Set with `--dart-define=OPENNOTE_UPDATE_FEED=...` to exercise the update
-  /// UI against a staging/local release feed. Empty in normal builds.
+  /// UI against a staging/local `latest.json`. Empty in normal builds.
   static const _feedOverride = String.fromEnvironment('OPENNOTE_UPDATE_FEED');
 
   UpdateService({
     Dio? dio,
     Uri? releasesUri,
+    Uri? feedUri,
     List<String>? releaseMirrors,
     List<String>? downloadMirrors,
     String? assetExtension,
     List<String>? assetKeywords,
+    String? feedPlatformKey,
     Future<Directory> Function()? downloadsDirectory,
     Future<void> Function(String path)? installerOpener,
   }) : _dio =
@@ -57,32 +62,150 @@ class UpdateService {
                },
              ),
            )..interceptors.add(appNetworkLogger('update'))),
-       _releasesUri =
-           releasesUri ??
+       _feedUri =
+           feedUri ??
            (_feedOverride.isNotEmpty
                ? Uri.parse(_feedOverride)
-               : Uri.parse(
-                   'https://api.github.com/repos/The-Flash-7/open-note/releases'
-                   '?per_page=30',
-                 )),
+               : Uri.parse(AppInfo.updateFeedUrl)),
+       _releasesUri =
+           releasesUri ??
+           Uri.parse(
+             'https://api.github.com/repos/The-Flash-7/open-note/releases'
+             '?per_page=30',
+           ),
        _releaseMirrorPrefixes = releaseMirrors,
        _downloadMirrorPrefixes = downloadMirrors,
        _assetExtension = assetExtension ?? AppInfo.updateAssetExtension,
        _assetKeywords = assetKeywords ?? AppInfo.updateAssetKeywords,
+       _feedPlatformKey = feedPlatformKey ?? AppInfo.updateFeedKey,
        _downloadsDirectory = downloadsDirectory ?? _defaultDownloadsDirectory,
        _installerOpener = installerOpener;
 
   final Dio _dio;
+  final Uri _feedUri;
   final Uri _releasesUri;
   final List<String>? _releaseMirrorPrefixes;
   final List<String>? _downloadMirrorPrefixes;
   final String _assetExtension;
   final List<String> _assetKeywords;
+  final String _feedPlatformKey;
   final Future<Directory> Function() _downloadsDirectory;
   final Future<void> Function(String path)? _installerOpener;
 
-  /// Newest non-prerelease installer newer than [AppInfo.version].
-  Future<AppRelease?> checkForUpdate() async {
+  /// Checks the self-hosted feed first, then falls back to GitHub Releases.
+  ///
+  /// The feed is authoritative when it answers: it carries announcements and
+  /// may deliberately say "no update" while the fallback copy is stale. Only
+  /// an unreachable or malformed feed falls through to GitHub.
+  Future<UpdateCheckResult> check() async {
+    UpdateException? primaryFailure;
+    try {
+      return await _checkFeed();
+    } on UpdateException catch (error, stack) {
+      primaryFailure = error;
+      AppLogger.instance.warn(
+        'update',
+        'Self-hosted update feed failed',
+        error: error,
+        stackTrace: stack,
+      );
+    } on DioException catch (error, stack) {
+      primaryFailure = UpdateException(
+        '暂时无法检查更新',
+        detail: _networkDetail(error, target: 'OpenNote 更新服务'),
+      );
+      AppLogger.instance.warn(
+        'update',
+        'Self-hosted update feed failed',
+        error: error,
+        stackTrace: stack,
+      );
+    }
+    try {
+      return UpdateCheckResult(
+        release: await _checkGitHub(),
+        usedFallback: true,
+      );
+    } on UpdateException catch (error) {
+      final detail = [
+        primaryFailure.toString(),
+        if (error.detail != null) error.detail!,
+      ].join('；');
+      throw UpdateException(
+        error.message,
+        detail: detail.isEmpty ? null : detail,
+      );
+    }
+  }
+
+  /// Compatibility helper for callers that only need the release.
+  Future<AppRelease?> checkForUpdate() async => (await check()).release;
+
+  /// Reads announcements from the self-hosted feed without consulting the
+  /// automatic-update setting. Announcements do not have a separate switch and
+  /// must not depend on whether version checks are enabled.
+  Future<List<AppAnnouncement>> checkAnnouncements() async =>
+      (await _checkFeed()).announcements;
+
+  Future<UpdateCheckResult> _checkFeed() async {
+    final uri = _feedUri;
+    final response = await _dio.getUri<Object?>(
+      uri,
+      options: Options(
+        responseType: ResponseType.json,
+        receiveTimeout: const Duration(seconds: 20),
+        headers: const {'Accept': 'application/json'},
+      ),
+    );
+    final status = response.statusCode ?? 0;
+    if (status != 200) {
+      throw UpdateException(
+        '更新服务返回了 HTTP $status',
+        detail: '${_hostOf(uri.toString())} 暂时不可用',
+      );
+    }
+    final data = response.data;
+    if (data is! Map) {
+      throw const UpdateException('更新服务返回了无法识别的数据');
+    }
+    final root = data.map(
+      (key, value) => MapEntry(key.toString(), value as Object?),
+    );
+    final schema = root['schema'];
+    if (schema != null && (schema is! num || schema.toInt() != 1)) {
+      throw const UpdateException('更新服务版本不受当前客户端支持');
+    }
+    final rawRelease = root['release'];
+    AppRelease? newest;
+    if (rawRelease is Map) {
+      final release = AppRelease.fromFeed(
+        rawRelease.map(
+          (key, value) => MapEntry(key.toString(), value as Object?),
+        ),
+        platformKey: _feedPlatformKey,
+      );
+      if (release.version.isEmpty) {
+        throw const UpdateException('更新服务缺少版本号');
+      }
+      if (isNewerVersion(release.version, AppInfo.version)) {
+        newest = release;
+      }
+    } else if (rawRelease != null) {
+      throw const UpdateException('更新服务返回了无法识别的版本信息');
+    }
+    final announcements = _parseAnnouncements(root);
+    AppLogger.instance.info(
+      'update',
+      'Self-hosted update feed via ${uri.host}: '
+          'release=${newest?.version ?? 'none'}, '
+          'announcements=${announcements.length}',
+    );
+    return UpdateCheckResult(release: newest, announcements: announcements);
+  }
+
+  /// The fallback feed is the existing GitHub Releases API, including its
+  /// mainland mirrors. A reachable api.github.com stays the trusted path.
+  Future<AppRelease?> _checkGitHub() async {
     UpdateException? failure;
     for (final candidate in _releaseCandidates()) {
       try {
@@ -120,6 +243,20 @@ class UpdateService {
       }
     }
     throw failure ?? const UpdateException('暂时无法检查更新');
+  }
+
+  List<AppAnnouncement> _parseAnnouncements(Map<String, Object?> root) {
+    final raw = root['announcements'] ?? root['announcement'];
+    if (raw == null) return const [];
+    final entries = raw is List ? raw : [raw];
+    final result = <AppAnnouncement>[];
+    for (final entry in entries.whereType<Map>()) {
+      final parsed = AppAnnouncement.tryParse(
+        entry.map((key, value) => MapEntry(key.toString(), value as Object?)),
+      );
+      if (parsed != null) result.add(parsed);
+    }
+    return result;
   }
 
   /// Direct API first, then mirrors.
@@ -502,19 +639,19 @@ class UpdateService {
     return numbers;
   }
 
-  static String _networkDetail(DioException error) {
+  static String _networkDetail(DioException error, {String target = 'GitHub'}) {
     final status = error.response?.statusCode;
     if (status != null) return 'HTTP $status';
     return switch (error.type) {
-      DioExceptionType.connectionTimeout => '连接 GitHub 超时',
+      DioExceptionType.connectionTimeout => '连接 $target 超时',
       DioExceptionType.sendTimeout => '发送请求超时',
-      DioExceptionType.receiveTimeout => 'GitHub 响应超时',
-      DioExceptionType.transformTimeout => '解析 GitHub 响应超时',
-      DioExceptionType.connectionError => '当前网络无法访问 GitHub，可以稍后再试或检查代理设置',
+      DioExceptionType.receiveTimeout => '$target 响应超时',
+      DioExceptionType.transformTimeout => '解析 $target 响应超时',
+      DioExceptionType.connectionError => '当前网络无法访问 $target，可以稍后再试或检查代理设置',
       DioExceptionType.badCertificate => 'HTTPS 证书校验失败',
       DioExceptionType.cancel => '请求已取消',
-      DioExceptionType.badResponse => 'GitHub 返回了异常响应',
-      DioExceptionType.unknown => '当前网络无法访问 GitHub，可以稍后再试或检查代理设置',
+      DioExceptionType.badResponse => '$target 返回了异常响应',
+      DioExceptionType.unknown => '当前网络无法访问 $target，可以稍后再试或检查代理设置',
     };
   }
 

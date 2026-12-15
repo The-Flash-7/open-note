@@ -15,6 +15,7 @@ import '../../domain/note.dart';
 import '../assistant/chat_controller.dart';
 import '../common/formats.dart';
 import '../media/media_import_wizard.dart';
+import '../notes/document_import_dialog.dart';
 import '../notes/category_manager.dart';
 import '../notes/notes_controller.dart';
 import '../theme/app_palette.dart';
@@ -102,6 +103,12 @@ class _CommandPaletteState extends State<_CommandPalette> {
               final note = await widget.notes.create();
               if (note != null) state.selectNote(note.id);
             },
+          ),
+          _Command(
+            icon: Icons.upload_file_rounded,
+            label: '导入文档为笔记',
+            keywords: 'import pdf word docx txt markdown document',
+            action: () => showDocumentImportDialog(context, appState: state),
           ),
           _Command(
             icon: Icons.movie_creation_outlined,

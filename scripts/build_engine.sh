@@ -19,6 +19,8 @@ mkdir -p .pyinstaller/engine
   --specpath .pyinstaller \
   --collect-all onnxruntime \
   --collect-all tokenizers \
+  --collect-data pdfminer \
+  --collect-data pdfplumber \
   --exclude-module onnxruntime.quantization \
   --exclude-module onnx \
   engine/main.py
@@ -46,7 +48,10 @@ with ZipFile(out, 'w', ZIP_DEFLATED) as archive:
     for path in sorted(root.rglob('*')):
         if not path.is_file() or '__pycache__' in path.parts or path.suffix == '.pyc':
             continue
-        archive.write(path, path.relative_to(root).as_posix())
+        relative = path.relative_to(root)
+        if relative.parts and relative.parts[0] == 'tests':
+            continue
+        archive.write(path, relative.as_posix())
 print(f'Refreshed {out} ({out.stat().st_size} bytes)')
 PY
 

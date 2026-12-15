@@ -4,6 +4,15 @@ import desktop_multi_window
 
 class MainFlutterWindow: NSWindow {
   override func awakeFromNib() {
+    // AppKit orders the nib window when the app launches. A login launch must
+    // stay completely invisible until the user opens it from the tray, so start
+    // with a transparent, click-through window. Dart's show path restores both
+    // values when the window is really opened.
+    if ProcessInfo.processInfo.arguments.contains("--hidden") {
+      alphaValue = 0
+      ignoresMouseEvents = true
+    }
+
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
     self.contentViewController = flutterViewController

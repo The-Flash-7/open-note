@@ -90,4 +90,32 @@ void main() {
     expect(find.text('1 minute ago'), findsOneWidget);
     expect(find.text('1 day ago'), findsOneWidget);
   });
+
+  testWidgets('announcement choices are translated', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        const Locale('en'),
+        const Column(
+          children: [
+            Text('公告'),
+            Text('知道了'),
+            Text('不再提醒'),
+            Text('自动检查更新'),
+            Text('任务到点时发送系统通知，横幅样式可在系统设置中调整'),
+          ],
+        ),
+      ),
+    );
+
+    expect(find.text('Announcement'), findsOneWidget);
+    expect(find.text('Got it'), findsOneWidget);
+    expect(find.text("Don't remind me again"), findsOneWidget);
+    expect(find.text('Automatically check for updates'), findsOneWidget);
+    expect(
+      find.text(
+        'Send a system notification when a task is due; the banner style can be changed in System Settings.',
+      ),
+      findsOneWidget,
+    );
+  });
 }

@@ -11,6 +11,7 @@ import '../../core/app_info.dart';
 import '../automation/automations_page.dart';
 import '../memory/memory_page.dart';
 import '../media/media_import_wizard.dart';
+import '../notes/document_import_dialog.dart';
 import '../plugins/plugins_page.dart';
 import '../settings/settings_page.dart';
 import '../skills/skills_page.dart';
@@ -165,10 +166,22 @@ class MorePage extends StatelessWidget {
                 const SizedBox(height: 8),
               ],
               const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: () => showMediaImportWizard(context),
-                icon: const Icon(Icons.movie_creation_outlined, size: 17),
-                label: const Text('音视频转笔记'),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        showDocumentImportDialog(context, appState: appState),
+                    icon: const Icon(Icons.upload_file_rounded, size: 17),
+                    label: const Text('导入文档'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => showMediaImportWizard(context),
+                    icon: const Icon(Icons.movie_creation_outlined, size: 17),
+                    label: const Text('音视频转笔记'),
+                  ),
+                ],
               ),
               const SizedBox(height: 8),
               Text(
