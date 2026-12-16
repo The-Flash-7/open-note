@@ -635,15 +635,14 @@ class AgentHarness {
           ),
         );
         estimatedTokens += TextTools.estimateTokens(assistantText) + 24;
-        messages.add(
-          AiMessage(
-            role: AiRole.assistant,
-            content: assistantText,
-            toolCalls: calls,
-          ),
+        final assistantTurnMessage = AiMessage(
+          role: AiRole.assistant,
+          content: assistantText,
+          toolCalls: calls,
         );
 
         if (calls.isEmpty) {
+          messages.add(assistantTurnMessage);
           finalText = assistantText.trim();
           finalMessageId = assistantMessage.id;
           finalCitations = answerCitations;
@@ -658,6 +657,8 @@ class AgentHarness {
           break;
         }
 
+        final toolResultMessages = <AiMessage>[];
+        final addedSourcesThisTurn = <(int, AskSource)>[];
         for (final call in calls) {
           request.cancellationToken?.throwIfCancelled();
           allCalls.add(call);
@@ -748,12 +749,10 @@ class AgentHarness {
           citations = sourceLedger.citations;
           artifacts.addAll(toolResult.artifacts);
           if (request.mode == AgentMode.ask && addedSources.isNotEmpty) {
-            // Tool results use local labels ("片段 N") in 问答. Give the
-            // model the turn-wide [S#] labels for the new sources so it can
-            // cite them without guessing.
-            final sourceIndex = sourceLedger.sourceIndexBlock(addedSources);
-            messages.add(AiMessage(role: AiRole.system, content: sourceIndex));
-            estimatedTokens += TextTools.estimateTokens(sourceIndex);
+            // Tool results use local labels ("片段 N") in 问答. The [S#]
+            // mapping is emitted once after the whole tool group below, so it
+            // can never split a tool_calls message from its tool results.
+            addedSourcesThisTurn.addAll(addedSources);
           }
           if (toolResult.ok) {
             if (call.name == 'current_time') usedCurrentTime = true;
@@ -785,7 +784,7 @@ class AgentHarness {
             ),
           );
           estimatedTokens += TextTools.estimateTokens(toolResult.content) + 24;
-          messages.add(
+          toolResultMessages.add(
             AiMessage(
               role: AiRole.tool,
               content: toolResult.content,
@@ -793,6 +792,21 @@ class AgentHarness {
               toolName: call.name,
             ),
           );
+        }
+
+        final sourceIndex =
+            request.mode == AgentMode.ask && addedSourcesThisTurn.isNotEmpty
+            ? sourceLedger.sourceIndexBlock(addedSourcesThisTurn)
+            : null;
+        messages.addAll(
+          assistantToolTurnMessages(
+            assistant: assistantTurnMessage,
+            toolResults: toolResultMessages,
+            sourceIndex: sourceIndex,
+          ),
+        );
+        if (sourceIndex != null) {
+          estimatedTokens += TextTools.estimateTokens(sourceIndex);
         }
 
         final repeated = callSignatures.entries
@@ -1374,6 +1388,25 @@ class AgentHarness {
     }
   }
 }
+
+/// The messages that complete one assistant tool-calling turn.
+///
+/// OpenAI-compatible providers require every `tool` message that answers a
+/// `tool_calls` assistant message to follow it immediately. 问答's source
+/// index is a system note, not a tool result, so it is appended after the
+/// whole tool group. That keeps the request protocol-valid and append-only:
+/// the next request still starts with this request's exact prefix, so the
+/// provider's prefix cache can keep reusing it.
+List<AiMessage> assistantToolTurnMessages({
+  required AiMessage assistant,
+  required List<AiMessage> toolResults,
+  String? sourceIndex,
+}) => [
+  assistant,
+  ...toolResults,
+  if (sourceIndex != null && sourceIndex.isNotEmpty)
+    AiMessage(role: AiRole.system, content: sourceIndex),
+];
 
 /// Tools that write a reminder/event; a run using one of them has already done
 /// what a commitment suggestion would offer to do.

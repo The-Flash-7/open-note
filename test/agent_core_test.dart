@@ -170,6 +170,59 @@ void main() {
     });
   });
 
+  group('tool turn transcript', () {
+    const calls = [
+      ToolCall(id: 'call-1', name: 'note_search', argumentsJson: '{}'),
+      ToolCall(id: 'call-2', name: 'note_read', argumentsJson: '{}'),
+    ];
+    const assistant = AiMessage(role: AiRole.assistant, toolCalls: calls);
+    const toolResults = [
+      AiMessage(
+        role: AiRole.tool,
+        toolCallId: 'call-1',
+        toolName: 'note_search',
+        content: '片段 1',
+      ),
+      AiMessage(
+        role: AiRole.tool,
+        toolCallId: 'call-2',
+        toolName: 'note_read',
+        content: '片段 2',
+      ),
+    ];
+
+    test('source index follows every tool result', () {
+      final messages = assistantToolTurnMessages(
+        assistant: assistant,
+        toolResults: toolResults,
+        sourceIndex: '<source_index>\n[S1] 《笔记》\n</source_index>',
+      );
+
+      expect(messages.map((m) => m.role), [
+        AiRole.assistant,
+        AiRole.tool,
+        AiRole.tool,
+        AiRole.system,
+      ]);
+      expect(messages.first.toolCalls.map((c) => c.id), ['call-1', 'call-2']);
+      expect(
+        messages.where((m) => m.role == AiRole.tool).map((m) => m.toolCallId),
+        ['call-1', 'call-2'],
+      );
+      expect(messages.last.content, contains('[S1]'));
+    });
+
+    test('no new sources means no extra system message', () {
+      final messages = assistantToolTurnMessages(
+        assistant: assistant,
+        toolResults: toolResults,
+      );
+
+      expect(messages, hasLength(3));
+      expect(messages.every((m) => m.role != AiRole.system), isTrue);
+    });
+  });
+
   group('commitment suggestions', () {
     ToolCall call(String name) =>
         ToolCall(id: 'c', name: name, argumentsJson: '{}');
@@ -379,5 +432,47 @@ void main() {
       expect(next.reusedTokens, closeTo(next.stableTokens, 10));
       expect(next.ratio, lessThan(0.2));
     });
+
+    test(
+      'a tool turn appends the source index without breaking the prefix',
+      () {
+        final tracker = PromptReuseTracker();
+        const stable = 'stable head';
+        const system = '$stable\n\ntail';
+        const question = AiMessage(role: AiRole.user, content: '为什么说笔记里没有？');
+        final first = measure(tracker, 'c1', system, stable, const [question]);
+        final turn = assistantToolTurnMessages(
+          assistant: const AiMessage(
+            role: AiRole.assistant,
+            toolCalls: [
+              ToolCall(id: 'call-1', name: 'note_search', argumentsJson: '{}'),
+            ],
+          ),
+          toolResults: const [
+            AiMessage(
+              role: AiRole.tool,
+              toolCallId: 'call-1',
+              toolName: 'note_search',
+              content: '片段 1',
+            ),
+          ],
+          sourceIndex: '<source_index>\n[S1] 《笔记》\n</source_index>',
+        );
+        final afterTool = measure(tracker, 'c1', system, stable, [
+          question,
+          ...turn,
+        ]);
+        // The source index is at the tail: it never rewrites the prefix.
+        expect(afterTool.reusedTokens, closeTo(first.promptTokens, 1));
+
+        final afterAnswer = measure(tracker, 'c1', system, stable, [
+          question,
+          ...turn,
+          const AiMessage(role: AiRole.assistant, content: '回答 [S1]。'),
+        ]);
+        // The next request can reuse the tool turn request in full.
+        expect(afterAnswer.reusedTokens, closeTo(afterTool.promptTokens, 1));
+      },
+    );
   });
 }
