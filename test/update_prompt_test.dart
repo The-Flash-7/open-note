@@ -3,6 +3,7 @@
 
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -208,6 +209,68 @@ void main() {
     );
     await controller.checkForUpdate();
     expect(controller.currentAnnouncement, isNull);
+    controller.dispose();
+  });
+
+  testWidgets('a long announcement scrolls inside the card', (tester) async {
+    final longBody = List.generate(
+      40,
+      (index) => '- 第 $index 行，确认长公告可以滚动查看。',
+    ).join('\n');
+    final controller = UpdateController(
+      service: _FakeUpdateService(
+        announcements: [
+          AppAnnouncement(
+            identity: 'long-notice',
+            id: 'long-notice',
+            version: '3.3.1',
+            title: '长公告',
+            body: longBody,
+            publishedAt: DateTime.utc(2026, 12, 16),
+          ),
+        ],
+      ),
+      settings: settings,
+    );
+    await controller.checkForUpdate();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        locale: const Locale('zh'),
+        supportedLocales: const [Locale('zh'), Locale('en')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 380,
+              child: AnnouncementPromptCard(updates: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final scrollView = find.byType(SingleChildScrollView);
+    expect(scrollView, findsOneWidget);
+    final scrollbar = tester.widget<Scrollbar>(find.byType(Scrollbar));
+    expect(scrollbar.thumbVisibility, isTrue);
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(of: scrollView, matching: find.byType(Scrollable)).first,
+    );
+    expect(scrollable.position.maxScrollExtent, greaterThan(0));
+
+    // Desktop wheel input must reach the inner scrollable even though the
+    // card sits above the workspace in the shell's overlay stack.
+    final pointer = TestPointer(1, PointerDeviceKind.mouse);
+    pointer.hover(tester.getCenter(scrollView));
+    await tester.sendEventToBinding(pointer.scroll(const Offset(0, 100)));
+    await tester.pumpAndSettle();
+    expect(scrollable.position.pixels, greaterThan(0));
     controller.dispose();
   });
 

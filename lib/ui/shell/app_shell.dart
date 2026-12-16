@@ -239,13 +239,11 @@ class _AppShellState extends State<AppShell> {
     final updates = state.services.updates;
     final reduceMotion = state.services.settings.settings.reduceMotion;
     final cardWidth = math.min(380.0, constraints.maxWidth - 28);
-    // Keep the card out of the Cici dock when it is open: a notification that
-    // covers the composer is worse than one tucked into the workspace corner.
-    final panelInset = !compact && state.assistantOpen && !state.immersive
-        ? state.assistantWidth + 24.0
-        : 18.0;
+    // The prompt belongs to the window corner, not to the workspace pane.
+    // Moving it left when the Cici dock opens made it detach from the edge
+    // and drift toward the middle of the window.
     final right = math.min(
-      panelInset,
+      18.0,
       math.max(12.0, constraints.maxWidth - cardWidth - 84),
     );
     return Positioned(

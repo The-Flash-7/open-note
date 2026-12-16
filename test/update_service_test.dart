@@ -84,6 +84,24 @@ void main() {
       expect(parsed.assetName, 'OpenNote-v9.9.9-linux_amd64.deb');
     });
 
+    test('selects the Windows installer from a self-hosted feed', () {
+      final parsed = AppRelease.fromFeed({
+        'version': '9.9.9',
+        'page_url': 'https://opennote.zsdn.net/',
+        'downloads': {
+          'windows_x86_64': {
+            'file': 'OpenNote-v9.9.9-windows_x86_64_setup.exe',
+            'url':
+                'https://opennote.zsdn.net/pkg/win/OpenNote-v9.9.9-windows_x86_64_setup.exe',
+            'size': 123456,
+            'sha256': 'a' * 64,
+          },
+        },
+      }, platformKey: 'windows_x86_64');
+      expect(parsed.assetName, 'OpenNote-v9.9.9-windows_x86_64_setup.exe');
+      expect(parsed.hasInstaller, isTrue);
+    });
+
     test('falls back to the release page when no installer matches', () {
       final parsed = AppRelease.fromGitHub(
         release([asset('OpenNote-v9.9.9-windows_x86_64_desktop.exe')]),
