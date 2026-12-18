@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <sub>macOS 14+ · Windows 10+ · Linux &nbsp;&nbsp;|&nbsp;&nbsp; 本地 SQLite &nbsp;&nbsp;|&nbsp;&nbsp; 中文 / English</sub>
+  <sub>macOS 14+ · Windows 10+ · Ubuntu 24.04+ &nbsp;&nbsp;|&nbsp;&nbsp; 本地 SQLite &nbsp;&nbsp;|&nbsp;&nbsp; 中文 / English</sub>
 </p>
 
 ---
@@ -239,10 +239,13 @@ OpenNote 会从笔记和对话里识别时间承诺，把「下周跟进一下�
 |---|---|
 | macOS（Apple Silicon / Intel） | **macOS 14.0+** |
 | Windows | Windows 10 64-bit+ |
-| Linux | 主流 x86_64 发行版 |
+| Linux | Ubuntu 24.04+（x86_64） |
 
 > macOS 的本地 AI 引擎依赖 ONNX Runtime 和 NumPy，Apple Silicon 与 Intel 均要求
 > macOS 14.0+。低于该版本时安装包无法运行。
+>
+> Linux 安装包要求 Ubuntu 24.04+（x86_64）；Ubuntu 22.04 及更老系统自带的 libstdc++
+> 版本较旧，缺少 `GLIBCXX_3.4.32`，安装后无法启动。
 
 macOS 安装包按架构区分：Apple Silicon 下载 `mac_arm64.dmg`，Intel 下载 `mac_x86_64.dmg`。
 
