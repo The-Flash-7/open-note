@@ -1,15 +1,15 @@
 <p align="center">
-  <img src="docs/images/hero.jpg" alt="OpenNote 3.2 — 本地优先的智能笔记 Agent Harness" width="100%">
+  <img src="docs/images/hero.jpg" alt="OpenNote 3.2 — a local-first intelligent note-taking Agent Harness" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://opennote.zsdn.net/"><b>官网</b></a>
+  <a href="https://opennote.zsdn.net/"><b>Website</b></a>
   &nbsp;·&nbsp;
-  <a href="https://docs.opennote.zsdn.net/"><b>文档</b></a>
+  <a href="https://docs.opennote.zsdn.net/"><b>Docs</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/The-Flash-7/open-note/releases"><b>发布记录</b></a>
+  <a href="https://github.com/The-Flash-7/open-note/releases"><b>Releases</b></a>
   &nbsp;·&nbsp;
-  <a href="#快速开始"><b>快速开始</b></a>
+  <a href="#quick-start"><b>Quick Start</b></a>
 </p>
 
 <p align="center">
@@ -21,241 +21,205 @@
 </p>
 
 <p align="center">
-  <sub>macOS 14+ · Windows 10+ · Ubuntu 24.04+ &nbsp;&nbsp;|&nbsp;&nbsp; 本地 SQLite &nbsp;&nbsp;|&nbsp;&nbsp; 中文 / English</sub>
+  <sub>macOS 14+ · Windows 10+ · Ubuntu 24.04+ &nbsp;&nbsp;|&nbsp;&nbsp; Local SQLite &nbsp;&nbsp;|&nbsp;&nbsp; <a href="README.md">English</a> / <a href="README.zh-CN.md">简体中文</a></sub>
 </p>
 
 ---
 
-## 一分钟了解 OpenNote
+## OpenNote at a glance
 
-OpenNote 不是「聊天框旁边放一个笔记列表」。
+OpenNote is not a chat box bolted onto the side of a note list.
 
 <p align="center">
-  <img src="docs/images/workspace-agent.png" alt="OpenNote 笔记工作区：分类、搜索、Markdown 预览" width="100%">
+  <img src="docs/images/workspace-agent.png" alt="OpenNote notes workspace: categories, search, and Markdown preview" width="100%">
 </p>
 
-#### OpenNote 3.2 有全新的 Agent Harness 内核，让 Cici 在真实的工作区里 检索、引用、整理和执行。问答模式只读、逐段引用、深入追问、反向提问；Agent 模式可以动手改笔记、建任务、调工具。
-#### 全新设计的UI，精致美观，引入沉浸式Agent模式，让注意力只集中在和Agent对话上，剩下了一切都交给Agent。
-#### 灵活的扩展能力，技能中心、插件系统，自己动手定义技能与插件。
+#### OpenNote 3.2 has a brand-new Agent Harness core that lets Cici retrieve, cite, organize, and execute in a real workspace. Ask mode is read-only, cites passage by passage, supports deep follow-up, and can question you in return; Agent mode can edit notes, create tasks, and call tools.
+#### A newly designed, refined UI introduces immersive Agent mode, keeping your attention on the conversation while the Agent handles everything else.
+#### Flexible extensibility through the Skills Center and a plugin system—define your own skills and plugins.
 
-| 能力           | 你得到什么                                                         |
-|--------------|---------------------------------------------------------------|
-| **笔记工作区**    | Markdown / 纯文本 / 代码三种格式，分类、标签、收藏、回收站、全文搜索、图片附件、PDF 导出         |
-| **问答模式**     | 只读访问本地笔记，先检索再回答，逐段标注来源；没有可靠依据时明确说明缺口；学习神器，提问引导，打破砂锅问到底，适合深入研究 |
-| **Agent 模式** | 原生工具调用、需求契约、上下文压缩、多 Agent 委派；高风险操作先确认                         |
-| **本地知识库**    | FTS5 中文二元组 + 本地向量 + RRF 融合，引擎不可用时自动降级为全文检索                    |
-| **技能与扩展**    | 兼容 Agent Skills 的 `SKILL.md` 包、ZIP 导入、标签筛选、插件与 MCP            |
-| **自动化**      | 从笔记和对话识别时间承诺，生成待办、提醒与日历事件；支持定时 / 事件 / 关键词触发                   |
-| **音视频转笔记**   | 链接或本地文件 → 内置 whisper.cpp 转录（macOS Metal / Windows 可选 CUDA）→ AI 结构化整理 |
-| **实时语音转录** | macOS 菜单栏实时语音转文字，借助系统 Speech 识别 → AI 结构化整理成笔记                     |
-| **桌面优先**     | macOS / Windows / Linux 原生编译       |
+| Capability | What you get |
+|--------------|---------------|
+| **Notes workspace** | Markdown, plain text, and code formats; categories, tags, favorites, trash, full-text search, image attachments, and PDF export |
+| **Ask mode** | Read-only access to local notes; retrieval before answering, cited sources in every paragraph, and explicit gaps when there is no reliable basis; a learning tool with guided questions and deep follow-up, great for in-depth study |
+| **Agent mode** | Native tool calls, requirement contracts, context compaction, and multi-agent delegation; asks before high-risk operations |
+| **Local knowledge base** | FTS5 Chinese bigrams + local vectors + RRF fusion, with automatic fallback to full-text search when the engine is unavailable |
+| **Skills & extensions** | Agent Skills-compatible `SKILL.md` packages, ZIP import, tag filtering, plugins, and MCP |
+| **Automation** | Detects time commitments in notes and conversations to create tasks, reminders, and calendar events; supports schedule / event / keyword triggers |
+| **Audio/video to notes** | Link or local file → built-in whisper.cpp transcription (macOS Metal / optional CUDA on Windows) → AI-structured notes |
+| **Live transcription notes** | Live speech-to-text from the macOS menu bar using system Speech recognition → AI-structured notes |
+| **Desktop first** | Native builds for macOS / Windows / Linux |
 
-## 界面
+## Interface
 
-> 以下均为 macOS 端的真实完整窗口截图，Windows / Linux 的
-> 标题栏和窗口控件布局略有差异。
+> All images below are real full-window screenshots from the macOS app. Windows and Linux differ slightly in title bar and window-control layout.
 
-### 笔记工作区
+### Notes workspace
 
 <p align="center">
-  <img src="docs/images/gif/workspace-agent.gif" alt="OpenNote 笔记工作区：分类、搜索、Markdown 预览" width="100%">
+  <img src="docs/images/gif/workspace-agent.gif" alt="OpenNote notes workspace: categories, search, and Markdown preview" width="100%">
 </p>
 
-- **三种格式**：Markdown 实时预览、纯文本、带语法高亮的代码编辑器；表格、代码块、引用和
-  本地图片都能正确渲染。
-- **找得到**：标题 / 内容搜索、分类树、标签、收藏、回收站；左侧列表会随关键词即时过滤。
-- **写得顺**：打开即编辑，自动保存；顶部直接切换格式、分类和标签。
-- **带得走**：单篇笔记导出 PDF。macOS 走 WebKit 原生排版，Windows / Linux / iOS / Android
-  使用内置 Dart 分页渲染，保留表格、代码块、列表、引用与本地图片。
-- **图片来源**：工具栏插入、拖拽、本地图片路径、网络图片链接都可以进入 Markdown；macOS
-  还支持从 Finder 复制图片文件和直接粘贴截图。图片会复制到笔记附件目录，断网也能看。
+- **Three formats**: Markdown live preview, plain text, and a syntax-highlighted code editor; tables, code blocks, blockquotes, and local images all render correctly.
+- **Easy to find**: Title/content search, category tree, tags, favorites, and trash; the list on the left filters instantly as you type.
+- **Smooth writing**: Open and edit immediately with autosave; switch format, category, and tags from the top bar.
+- **Take it with you**: Export individual notes to PDF. macOS uses native WebKit layout; Windows / Linux / iOS / Android use the built-in Dart paginated renderer, preserving tables, code blocks, lists, blockquotes, and local images.
+- **Image sources**: Insert from the toolbar, drag and drop, use local image paths, or paste network image URLs. On macOS you can also copy image files from Finder and paste screenshots directly. Images are copied to the note's attachment directory and stay viewable offline.
 
-### 问答模式：只读，且可溯源
+### Ask mode: read-only, and traceable
 
 <p align="center">
-  <img src="docs/images/gif/ask.gif" alt="OpenNote 问答模式：学习材料、学习动作与逐段引用" width="100%">
+  <img src="docs/images/gif/ask.gif" alt="OpenNote Ask mode: study material, study actions, and passage-level citations" width="100%">
 </p>
 
-问答模式不是「换个提示词聊天」。它把当前笔记作为**学习材料**，只允许读取本地知识库：
+Ask mode is not just a chat with a different prompt. It treats the current notes as **study material** and may only read the local knowledge base:
 
-- **只读边界**：不创建、不修改、不删除笔记；界面会明确标注「只读模式 · 不会修改任何笔记」。
-- **先检索，再回答**：回答前先取回相关原文，正文中的事实段落标注 `[S#]` 来源，右侧「学习台」
-  同步列出本次引用。
-- **没有依据就说没有**：开启「仅依据笔记」后，系统会先核对引用覆盖；找不到可靠来源时直接
-  说明缺口，不补一段看起来合理的话。
-- **学习动作**：梳理最近所学、从笔记出题、串联相关概念、复习薄弱点；也可以对当前材料做
-  梳理、自测和关联。
-- **模式与会话一起保存**：切回 Agent 不会丢上下文，切换模式也不会清空对话。
+- **Read-only boundary**: It never creates, modifies, or deletes notes. The interface clearly shows “Read-only mode · Your notes stay untouched”.
+- **Retrieve first, then answer**: Relevant source passages are retrieved before answering. Factual paragraphs cite `[S#]` sources, while the **Study desk** on the right lists the citations used in this turn.
+- **No basis, no answer**: With **Notes only** enabled, the system checks citation coverage first; when no reliable source is found, it states the gap explicitly instead of padding the answer with plausible-sounding text.
+- **Study actions**: Recap what you recently learned, generate questions from your notes, connect related concepts, and review weak spots; you can also organize, self-test, and relate the current material.
+- **Mode is saved with each conversation**: Switching back to Agent does not lose context, and changing modes does not clear the conversation.
 
-### Agent Harness：真的能动手
+### Agent Harness: it can actually act
 
 <p align="center">
-  <img src="docs/images/gif/agent.gif" alt="OpenNote Agent 模式：可读写笔记、调用工具" width="100%">
+  <img src="docs/images/gif/agent.gif" alt="OpenNote Agent mode: read and write notes, and call tools" width="100%">
 </p>
 
-Cici 的内核是一套完整的 Agent Harness，而不是「让模型输出 JSON，再猜它想调用什么」：
+Cici's core is a complete Agent Harness, not “have the model emit JSON and guess which tool it wanted to call”:
 
-- **原生工具调用**：OpenAI 兼容、Anthropic、Ollama 各走各的 `tools` 协议，流式拼接工具调用，
-  不解析自由文本 JSON，也没有硬编码的最大推理步数。
-- **需求契约**：每轮先把用户消息整理成目标、交付物、硬约束与歧义，再开始执行；契约在整轮
-  运行中固定，长对话不漂移。
-- **上下文工程**：Token 预算、滚动摘要、保真压缩、工具结果外置、按需注入；压缩时优先保留
-  约束和近期上下文。
-- **工具可审计**：每次调用都有状态、输入与结果；高风险工具（删除、写入、命令、脚本）默认
-  需要人工确认。
-- **多 Agent**：会议、研究、写作、学习、计划、知识管家等专家通过 `delegate_to_agent` 隔离
-  委派，深度与预算受限。
-- **沉浸式模式**：`⌘⇧A` 进入全屏 Agent；`⌘K` 打开命令面板；输入框 `/` 直接调用技能或压缩
-  会话。
+- **Native tool calls**: OpenAI-compatible providers, Anthropic, and Ollama each use their own `tools` protocol; tool calls are streamed and assembled, free-form JSON is never parsed, and there is no hard-coded maximum number of reasoning steps.
+- **Requirement contracts**: At the start of each turn, the user message is distilled into goals, deliverables, hard constraints, and ambiguities before execution begins. The contract stays fixed for the whole run, so long conversations do not drift.
+- **Context engineering**: Token budgets, rolling summaries, fidelity-preserving compaction, externalized tool results, and on-demand injection; compaction prioritizes constraints and recent context.
+- **Auditable tools**: Every call records status, input, and results. High-risk tools (deletion, writes, shell commands, scripts) require manual confirmation by default.
+- **Multiple Agents**: Meeting, research, writing, study, planning, and knowledge-management experts are delegated in isolation through `delegate_to_agent`, with bounded depth and budget.
+- **Immersive mode**: `⌘⇧A` enters full-screen Agent mode; `⌘K` opens the command palette; type `/` in the input to invoke a skill or compact the conversation.
 
-### 技能、插件与 MCP
+### Skills, plugins, and MCP
 
 <p align="center">
-  <img src="docs/images/gif/skills.gif" alt="OpenNote 技能中心：内置技能、标签、启停与导入" width="100%">
+  <img src="docs/images/gif/skills.gif" alt="OpenNote Skills Center: built-in skills, tags, enable/disable controls, and import" width="100%">
 </p>
 
-- **兼容 Agent Skills**：一个技能就是一个目录，包含 `SKILL.md`、`references/` 和 `scripts/`；
-  先暴露名称与描述，正文和资源按需加载，避免一次性塞满上下文。
-- **开箱可用**：会议纪要、深度研究、知识园丁、长文写作、学习卡、翻译润色、周复盘等技能；
-  可以启停、搜索、按标签筛选、导入 ZIP、在界面里新建，也可以导出分享。
-- **技能是流程，不是换皮函数**：写作规范、检查清单、领域步骤和可选脚本都放在技能里；模型
-  负责判断何时调用，工具只负责原子能力。
-- **插件声明式扩展**：`plugin.json` 可以贡献 HTTP 工具、命令工具、MCP 服务和技能。
-- **MCP 双向连接**：既可以把 OpenNote 作为 MCP Server 接给其他客户端，也可以在 OpenNote
-  里接入外部 MCP 服务。
+- **Agent Skills compatible**: A skill is a directory containing `SKILL.md`, `references/`, and `scripts/`. The name and description are exposed first, and the body and resources load on demand so the context is not filled in one shot.
+- **Ready out of the box**: Meeting notes, deep research, Knowledge gardener, long-form writing, study cards, translation and polish, weekly review, and more. Skills can be enabled or disabled, searched, filtered by tag, imported from ZIP, created in the UI, and exported for sharing.
+- **Skills are workflows, not reskinned functions**: Writing standards, checklists, domain steps, and optional scripts live in the skill. The model decides when to call it; tools provide atomic capabilities.
+- **Declarative plugins**: `plugin.json` can contribute HTTP tools, command tools, MCP servers, and skills.
+- **MCP in both directions**: Use OpenNote as an MCP Server for other clients, or connect external MCP services inside OpenNote.
 
-### 任务、自动化与长期记忆
+### Tasks, automation, and long-term memory
 
 <p align="center">
-  <img src="docs/images/gif/automation.gif" alt="OpenNote 任务、自动化与长期记忆" width="100%">
+  <img src="docs/images/gif/automation.gif" alt="OpenNote tasks, automation, and long-term memory" width="100%">
 </p>
 
-OpenNote 会从笔记和对话里识别时间承诺，把「下周跟进一下」变成可执行的待办；也可以自己
-创建定时、事件或关键词触发的自动化：
+OpenNote detects time commitments in notes and conversations, turning “follow up next week” into an actionable task. You can also create schedule-, event-, or keyword-triggered automations yourself:
 
-- **任务与提醒**：待办、截止时间、优先级、完成状态；到期提醒可接入系统通知与日历。
-- **自动化**：定时 / 事件 / 关键词触发，应用内调度器负责补跑和记录，运行历史可展开查看日志。
-- **四层记忆**：Working / Episodic / Semantic / Procedural，分别承载当前上下文、事件经历、
-  稳定事实和经验套路。
-- **可整理、可审计**：记忆中心支持查看、搜索、修改和忘记；置信度与重要度可见，重复内容会
-  被合并，经验来自可追溯的复盘而不是「模型自己觉得」。
+- **Tasks and reminders**: To-dos, due times, priorities, and completion status; due reminders can integrate with system notifications and calendars.
+- **Automation**: Schedule / event / keyword triggers; an in-app scheduler catches up on missed runs and records them, and run history can be expanded to inspect logs.
+- **Four memory layers**: Working / Episodic / Semantic / Procedural, covering current context, past episodes, stable facts, and reusable know-how.
+- **Organizable and auditable**: The Memory Center supports viewing, searching, editing, and forgetting; confidence and importance are visible, duplicates are merged, and lessons come from traceable retrospectives rather than “what the model feels”.
 
-### 音视频转笔记
+### Audio/video to notes
 
 <p align="center">
-  <img src="docs/images/gif/media-import.gif" alt="OpenNote 音视频转笔记：本地引擎检测与转录" width="100%">
+  <img src="docs/images/gif/media-import.gif" alt="OpenNote audio/video to notes: local engine detection and transcription" width="100%">
 </p>
 
 <p align="center">
-  <sub>本地引擎、版本与加速状态一目了然</sub>
+  <sub>Local engines, versions, and acceleration status at a glance</sub>
 </p>
 
-- **一站式**：粘贴视频 / 播客链接，或选择本地音视频文件；下载、抽音频、本地转录、AI 结构化
-  整理一次完成。
-- **本地转录**：使用 whisper.cpp，音频不离开本机；支持自动检测或手动指定识别语言。
-- **工具自动管理**：自动检测 `ffmpeg`、`yt-dlp`、`whisper.cpp` 与模型，支持一键安装、更新
-  和卸载；截图里能看到实际版本与 Metal / VideoToolbox 加速状态。
-- **整理强度可选**：智能优化 / 平衡 / 逐字稿；平衡只分段不改字，逐字稿模式可以完全离线。
-- **结果可继续加工**：生成的是普通笔记，摘要、正文和附件都在本地，可以继续让 Cici 总结、
-  出题或拆成待办。
+- **All in one place**: Paste a video or podcast link, or choose a local audio/video file; downloading, audio extraction, local transcription, and AI structuring all happen in one flow.
+- **Local transcription**: Uses whisper.cpp; audio never leaves your machine. The recognition language can be auto-detected or specified manually.
+- **Managed tools**: Automatically detects `ffmpeg`, `yt-dlp`, `whisper.cpp`, and models, with one-click install, update, and uninstall; the screenshot shows actual versions and Metal / VideoToolbox acceleration status.
+- **Selectable detail level**: Smart optimize / Balanced / Verbatim transcript. Balanced only segments the text without changing words, and Verbatim transcript can run completely offline.
+- **Results are ordinary notes**: The summary, body, and attachments stay local; you can keep asking Cici to summarize, generate questions, or split the note into tasks.
 
-### 实时转录笔记
+### Live transcription notes
 
 <p align="center">
-  <img src="docs/images/gif/quasi-real-time-transcription.gif" alt="OpenNote 实时转录笔记：macOS 菜单栏实时语音转文字" width="100%">
+  <img src="docs/images/gif/quasi-real-time-transcription.gif" alt="OpenNote live transcription notes: real-time speech-to-text from the macOS menu bar" width="100%">
 </p>
 
-专为 macOS 菜单栏设计的「边说边记」：不用打开主窗口，点击菜单栏图标就能把麦克风里的声音
-实时转成文字；停止时再统一整理成一篇普通笔记。
+A “speak and capture” workflow designed for the macOS menu bar. There is no need to open the main window: click the menu bar icon to turn microphone audio into text in real time, then organize it into an ordinary note when you stop.
 
-- **入口**：菜单栏图标 →「实时转录笔记（macOS）」。运行中左键点击图标会直接回到转录浮窗，
-  右键仍然打开完整菜单。
-- **自动整理**：停止后按当前「音视频导入 → 整理强度」生成摘要和正文，默认智能优化；也支持
-  平衡和逐字稿。实时转录不保留时间戳。
-- **可追溯**：原始转写会作为 `live-transcript.md` 附件保存。生成的是普通笔记，可以继续让
-  Cici 总结、出题、拆待办或归档。
-- **没有 AI 也能用**：未配置服务商时，正文回退到本地分段，摘要使用本地提取，不会因为
-  AI 不可用而丢掉转写。
-- **退出保护**：转录中直接退出 OpenNote，会把当前文本保存为「实时转录（退出时保存）」笔记，
-  并附上原始转写，避免误关浮窗丢内容。
-- **状态可见**：菜单栏显示计时和闪烁红点；浮窗显示识别状态、计时、实时文字和可操作的
-  错误提示。
-- **可用条件**：仅 macOS。首次使用需要允许「麦克风」和「语音识别」权限，并在
-  「系统设置 → 键盘 → 听写」中开启听写（或启用 Siri）；系统服务不可用时浮窗会直接提示
-  对应设置路径。
-- **当前语言**：按 `zh-CN` 初始化系统识别。
+- **Entry**: Menu bar icon → “Live transcription notes (macOS)”. While running, a left-click returns directly to the transcription overlay; right-click still opens the full menu.
+- **Automatic structuring**: When you stop, it follows the current “Media import → Detail level” setting to create a summary and body, defaulting to Smart optimize; Balanced and Verbatim transcript are also available. Live transcription does not keep timestamps.
+- **Traceable**: The raw transcript is saved as a `live-transcript.md` attachment. The result is an ordinary note you can ask Cici to summarize, generate questions from, split into tasks, or archive.
+- **Works without AI**: If no provider is configured, the body falls back to local paragraph splitting and the summary to local extraction; transcription is not lost just because AI is unavailable.
+- **Quit protection**: If you quit OpenNote mid-transcription, the current text is saved as a “Live transcription (saved on exit)” note with the raw transcript, so closing the overlay by accident does not lose content.
+- **Visible state**: The menu bar shows the timer and a blinking red dot; the overlay shows recognition status, elapsed time, live text, and actionable error messages.
+- **Requirements**: macOS only. On first use, grant Microphone and Speech Recognition permissions, and enable Dictation (or Siri) under “System Settings → Keyboard → Dictation”. If the system service is unavailable, the overlay shows the exact settings path.
+- **Current language**: System recognition is initialized as `zh-CN`.
 
-典型流程：
+Typical flow:
 
-1. 点击菜单栏图标，选择「实时转录笔记（macOS）」。
-2. 首次使用时按系统提示授权麦克风和语音识别。
-3. 点击「开始实时转录」，浮窗实时显示文字，菜单栏开始计时。
-4. 点击「停止并生成笔记」，OpenNote 会整理并保存笔记，同时发送系统通知。
-5. 如果中途退出 OpenNote，当前文本会先保存为「实时转录（退出时保存）」，不会静默丢失。
+1. Click the menu bar icon and choose “Live transcription notes (macOS)”.
+2. On first use, follow the system prompts to grant Microphone and Speech Recognition access.
+3. Click “Start live transcription”; text appears live in the overlay and the menu bar starts the timer.
+4. Click “Stop and create note”. OpenNote organizes and saves the note and sends a system notification.
+5. If you quit OpenNote mid-transcription, the current text is first saved as “Live transcription (saved on exit)” and is not lost silently.
 
-### 外观与桌面体验
+### Appearance and desktop experience
 
 <p align="center">
-  <img src="docs/images/command-palette.png" alt="OpenNote 命令面板" width="100%">
+  <img src="docs/images/command-palette.png" alt="OpenNote command palette" width="100%">
 </p>
 
 <p align="center">
-  <sub><code>⌘K</code> 搜索笔记、直接提问或跳转功能</sub>
+  <sub><code>⌘K</code> to search notes, ask a question directly, or jump to a feature</sub>
 </p>
 
 <p align="center">
-  <img src="docs/images/settings-dark.png" alt="OpenNote 外观与语言设置" width="100%">
+  <img src="docs/images/settings-dark.png" alt="OpenNote appearance and language settings" width="100%">
 </p>
 
 <p align="center">
-  <sub>跟随系统 / 浅色 / 深色，中文 / English，字号缩放与动效偏好</sub>
+  <sub>Follow system / Light / Dark, Chinese / English, font scaling, and motion preferences</sub>
 </p>
 
-- **菜单栏（macOS）**：常驻菜单栏图标 + 浮层，随手记、录音、实时转录不用切回主窗口。
-- **专注模式**：沉浸式 Agent 隐藏侧栏和笔记列表，把整块窗口留给对话。
-- **可访问性**：减少动效、字号缩放、显示思考过程；浅色与深色主题都按同一套设计令牌实现。
+- **Menu bar (macOS)**: A persistent menu bar icon and popover make quick notes, recording, and live transcription available without switching back to the main window.
+- **Focus mode**: Immersive Agent hides the sidebar and note list and dedicates the window to the conversation.
+- **Accessibility**: Reduce motion, font scaling, and Show reasoning; both light and dark themes use the same design tokens.
 
-### 安全与隐私
+### Security and privacy
 
 <p align="center">
-  <img src="docs/images/security.png" alt="OpenNote Agent 与安全设置：工具确认、预算、网络与本地命令" width="100%">
+  <img src="docs/images/security.png" alt="OpenNote Agent and security settings: tool confirmation, budget, network, and local commands" width="100%">
 </p>
 
-- **Key 只进本地保险库**：API Key 使用 AES-GCM 加密保存，密钥文件权限 `0600`，不写入笔记、
-  日志或设置 JSON。
-- **默认谨慎**：工具按风险分级；删除、文件写入、命令执行、脚本默认需要确认；自动化里默认
-  拒绝高风险操作。
-- **不可信内容隔离**：网页、文件、工具输出和技能资源都带来源标签，作为资料处理，不升级为
-  指令；提示词注入会触发启发式检测。
-- **本地命令默认关闭**：必须在设置里显式开启，且每次调用仍需确认；路径和命令都有白名单。
-- **数据边界清楚**：除你配置的模型服务商外，OpenNote 不把笔记上传到自己的服务器；本地 RAG
-  和转录都在本机完成。
+- **Keys stay in the local vault**: API keys are encrypted with AES-GCM, the key file uses `0600` permissions, and keys are never written to notes, logs, or settings JSON.
+- **Cautious by default**: Tools are risk-tiered; deletion, file writes, shell command execution, and scripts require confirmation by default; automations reject high-risk operations by default.
+- **Untrusted content isolation**: Web pages, files, tool outputs, and skill resources carry source labels and are treated as data, not instructions; prompt injection triggers heuristic detection.
+- **Local commands are off by default**: They must be enabled explicitly in Settings, and every call still requires confirmation; paths and commands use allowlists.
+- **Clear data boundaries**: Other than the model provider you configure, OpenNote does not upload notes to its own servers; local RAG and transcription run entirely on your machine.
 
-## 快速开始
+## Quick start
 
-### 系统要求
+### System requirements
 
-| 平台 | 最低要求 |
+| Platform | Minimum requirements |
 |---|---|
-| macOS（Apple Silicon / Intel） | **macOS 14.0+** |
+| macOS (Apple Silicon / Intel) | **macOS 14.0+** |
 | Windows | Windows 10 64-bit+ |
-| Linux | Ubuntu 24.04+（x86_64） |
+| Linux | Ubuntu 24.04+ (x86_64) |
 
-> macOS 的本地 AI 引擎依赖 ONNX Runtime 和 NumPy，Apple Silicon 与 Intel 均要求
-> macOS 14.0+。低于该版本时安装包无法运行。
+> OpenNote's local AI engine on macOS depends on ONNX Runtime and NumPy; both Apple Silicon and Intel require
+> macOS 14.0+. The installer cannot run on older versions.
 >
-> Linux 安装包要求 Ubuntu 24.04+（x86_64）；Ubuntu 22.04 及更老系统自带的 libstdc++
-> 版本较旧，缺少 `GLIBCXX_3.4.32`，安装后无法启动。
+> The Linux package requires Ubuntu 24.04+ (x86_64); Ubuntu 22.04 and older ship an older libstdc++
+> that lacks `GLIBCXX_3.4.32`, so the app cannot start after installation.
 
-macOS 安装包按架构区分：Apple Silicon 下载 `mac_arm64.dmg`，Intel 下载 `mac_x86_64.dmg`。
+macOS installers are split by architecture: download `mac_arm64.dmg` for Apple Silicon and `mac_x86_64.dmg` for Intel.
 
-### 环境
+### Environment
 
 - Flutter **3.41+** / Dart **3.11+**
-- macOS 14+、Windows 10+ 或 Linux 的 Flutter 开发环境
-- 可选：Python **3.10+**（本地引擎、CLI、MCP）
+- A Flutter development environment for macOS 14+, Windows 10+, or Linux
+- Optional: Python **3.10+** (local engine, CLI, MCP)
 
-### 从源码运行
+### Run from source
 
 ```bash
 git clone https://github.com/The-Flash-7/open-note.git
@@ -264,10 +228,9 @@ flutter pub get
 flutter --no-version-check run -d macos
 ```
 
-首次启动按引导选择服务商：DeepSeek / OpenAI / Anthropic / Ollama / 自定义 OpenAI 兼容服务。
-填入 API Key 后即可使用；Key 只会进入本地加密保险库。
+On first launch, follow the onboarding to choose a provider: DeepSeek / OpenAI / Anthropic / Ollama / a custom OpenAI-compatible service. Enter your API key to start using it; the key only goes into the local encrypted vault.
 
-### 构建
+### Build
 
 ```bash
 # macOS
@@ -278,12 +241,9 @@ flutter build windows --release
 flutter build linux --release
 ```
 
-### 本地引擎（可选）
+### Local engine (optional)
 
-RAG 的向量、文档解析与重排由 `engine/` 提供。没有引擎时，App 会自动降级为 FTS5 全文检索，
-笔记与 Agent 仍可用。本地向量检索需要在「设置 › 检索与知识库 › 本地嵌入模型」选择并下载
-ONNX 模型（FP16 约 609 MB / INT8 约 314 MB / Q4 约 207 MB）；下载完成后会自动重启引擎并生成
-向量，切换精度会自动重建全部向量，未安装时使用全文检索。
+Vector search, document parsing, and reranking are provided by `engine/`. Without the engine, the app falls back to FTS5 full-text search and notes and Agent remain available. Local vector retrieval requires choosing and downloading an ONNX model under “Settings › Retrieval & Knowledge › Local embedding model” (FP16 about 609 MB / INT8 about 314 MB / Q4 about 207 MB). After the download finishes, the engine restarts automatically and generates embeddings; changing precision rebuilds all vectors automatically, and full-text search is used when no model is installed.
 
 ```bash
 cd engine
@@ -293,49 +253,43 @@ python main.py --port 8765 --token dev-token \
   --model-dir "$HOME/Library/Application Support/net.zsdn.opennote/models/embedding-gemma/fp16"
 ```
 
-开发模式会自动发现 `./engine/main.py`；打包版会先把 `assets/engine/opennote-engine`
-（Windows 为 `.exe`）安装到数据目录再启动，二进制缺失时回退到 `assets/engine.zip`
-源码包。源码兜底只用于开发：用 `OPENNOTE_PYTHON` 指向已安装 `engine/requirements.txt`
-的解释器，未设置时使用 PATH 中的 `python` / `python3`；普通安装包不应依赖系统 Python。
+Development mode automatically discovers `./engine/main.py`; packaged builds first install `assets/engine/opennote-engine` (`.exe` on Windows) into the data directory and then start it, falling back to the `assets/engine.zip` source archive if the binary is missing. The source fallback is for development only: point `OPENNOTE_PYTHON` at an interpreter with `engine/requirements.txt` installed; otherwise the `python` / `python3` on PATH is used. Regular installers should not rely on system Python.
 
-构建单文件引擎使用 `scripts/build_engine.sh`（Windows 可直接运行 `scripts\build_engine.bat`）。脚本会生成
-`assets/engine/opennote-engine`（Windows 为 `opennote-engine.exe`），并同步刷新 `assets/engine.zip`。
+Use `scripts/build_engine.sh` to build the single-file engine (on Windows you can run `scripts\build_engine.bat` directly). The script generates `assets/engine/opennote-engine` (`.exe` on Windows) and refreshes `assets/engine.zip`.
 
-### 开发检查
+### Development checks
 
 ```bash
 ./scripts/check.sh
 ```
 
-它会运行 Flutter 测试、静态分析和 Python 包的 `unittest`。只跑 Python 包测试：
+It runs Flutter tests, static analysis, and the Python packages' `unittest` suite. To run only the Python package tests:
 
 ```bash
 python3 -m unittest discover -s packages/tests
 ```
 
-## CLI 与 MCP
+## CLI and MCP
 
-三个 Python 包与 App 共用 **schema v3**，可以直接读写同一份 `opennote.db`：
+The three Python packages share **schema v3** with the app and can directly read and write the same `opennote.db`:
 
-| 包 | 用途 |
+| Package | Purpose |
 |---|---|
-| [`open-note-core`](packages/open-note-core) | 数据模型、SQLite 存储、搜索与任务逻辑 |
-| [`open-note-cli`](packages/open-note-cli) | 终端命令 `opennote` |
+| [`open-note-core`](packages/open-note-core) | Data model, SQLite storage, search, and task logic |
+| [`open-note-cli`](packages/open-note-cli) | Terminal command `opennote` |
 | [`open-note-mcp`](packages/open-note-mcp) | stdio MCP Server |
 
 ```bash
 pip install open-note-cli open-note-mcp
 opennote --version
-opennote note search "会议"
-opennote task add "跟进设计稿" --due "2026-12-04 18:00"
+opennote note search "meeting"
+opennote task add "Follow up on the design draft" --due "2026-12-04 18:00"
 opennote db stats --json
 ```
 
-CLI 支持 `note list/search/show/create/edit/delete/restore`、`task list/add/done`、
-`memory list`、`skill list`、`automation list`、`db path/stats`。所有列表和详情都支持 `--json`，
-`--db` 与 `--json` 放在子命令前后都可以，适合脚本和自动化调用。
+The CLI supports `note list/search/show/create/edit/delete/restore`, `task list/add/done`, `memory list`, `skill list`, `automation list`, and `db path/stats`. All list and detail commands support `--json`, and `--db` / `--json` may appear before or after the subcommand, which is convenient for scripts and automation.
 
-MCP Server 通过 stdio 暴露 **16 个工具**、**2 个资源**和 `weekly_review` 提示模板：
+The MCP Server exposes **16 tools**, **2 resources**, and a `weekly_review` prompt template over stdio:
 
 ```json
 {
@@ -348,98 +302,91 @@ MCP Server 通过 stdio 暴露 **16 个工具**、**2 个资源**和 `weekly_rev
 }
 ```
 
-客户端配置和完整工具列表见 [MCP 安装说明](docs/mcp/MCP_INSTALL.md) 与
-[packages/open-note-mcp](packages/open-note-mcp/README.md)。CLI / MCP 当前版本为 **0.4.0**，
-依赖 `mcp>=1.0,<2`，与 App 的 schema v3 保持同步。
+Client configuration and the full tool list are in the [MCP installation guide](docs/mcp/MCP_INSTALL.md) and [packages/open-note-mcp](packages/open-note-mcp/README.md). CLI / MCP are currently **0.4.0**, require `mcp>=1.0,<2`, and stay in sync with the app's schema v3.
 
-## 数据与隐私
+## Data and privacy
 
-### 数据放在哪里
+### Where data lives
 
-| 平台 | 默认目录 |
+| Platform | Default directory |
 |---|---|
 | macOS | `~/Library/Application Support/net.zsdn.opennote/` |
 | Windows | `%APPDATA%/net.zsdn.opennote/` |
 | Linux | `~/.local/share/net.zsdn.opennote/` |
 
-主数据库为 `opennote.db`，附件、媒体、引擎和密钥保险库都在同一数据目录下。数据库是普通
-SQLite 文件，可直接备份、迁移或用 CLI 读取。
+The main database is `opennote.db`; attachments, media, engine, and the key vault all live under the same data directory. The database is a plain SQLite file that can be backed up, migrated, or read with the CLI.
 
-### 升级与兼容
+### Upgrades and compatibility
 
-- 打开 2.x 数据库时做增量迁移：补列、建表、迁移旧记忆，不删除旧笔记。
-- 旧版明文 API Key 首次加载时迁移到加密保险库，并从设置 JSON 移除。
-- 媒体工具复用旧版 `ffmpeg` / `yt-dlp` / `whisper`，避免重复下载。
-- CLI / MCP 与 App 共用 schema v3；升级 App 前建议先用 `opennote db stats` 确认数据库可读。
+- Opening a 2.x database applies incremental migrations: add columns, create tables, and migrate old memories without deleting existing notes.
+- Legacy plaintext API keys are migrated to the encrypted vault on first load and removed from the settings JSON.
+- Media tools reuse existing `ffmpeg` / `yt-dlp` / `whisper` installations to avoid duplicate downloads.
+- CLI / MCP share schema v3 with the app; before upgrading the app, it is a good idea to run `opennote db stats` to confirm that the database is readable.
 
-## 架构
+## Architecture
 
 ```mermaid
 flowchart LR
-  UI["Flutter UI<br/>笔记 · 任务 · 技能 · 自动化 · 设置"] --> H["Agent Harness<br/>契约 · 上下文 · 工具循环 · 子 Agent"]
-  H --> P["模型服务商<br/>OpenAI 兼容 / Anthropic / Ollama"]
-  H --> T["扩展层<br/>Skills · Plugins · MCP"]
-  H --> R["本地知识库<br/>FTS5 + 向量 + RRF"]
-  H --> M["分层记忆<br/>Working / Episodic / Semantic / Procedural"]
+  UI["Flutter UI<br/>Notes · Tasks · Skills · Automation · Settings"] --> H["Agent Harness<br/>Contracts · Context · Tool loop · Sub-agents"]
+  H --> P["Model providers<br/>OpenAI-compatible / Anthropic / Ollama"]
+  H --> T["Extension layer<br/>Skills · Plugins · MCP"]
+  H --> R["Local knowledge base<br/>FTS5 + vectors + RRF"]
+  H --> M["Layered memory<br/>Working / Episodic / Semantic / Procedural"]
   R --> DB["SQLite v3"]
   M --> DB
   T --> DB
 ```
 
-- **UI**：Flutter 单代码库，桌面端共用状态、主题和交互组件。
-- **Harness**：模型原生工具调用、需求契约、Token 预算、滚动摘要、压缩与工具结果外置。
-- **知识库**：结构感知分块、FTS5 中文二元组、本地 ONNX 向量、RRF 融合和引用编号。
-- **扩展**：技能三级渐进披露、声明式插件、MCP 客户端 / 服务端。
-- **存储**：SQLite WAL + FTS5 + schema v3；所有核心数据本地可读、可迁移。
+- **UI**: A single Flutter codebase; desktop platforms share state, themes, and interactive components.
+- **Harness**: Native model tool calls, requirement contracts, token budgets, rolling summaries, compaction, and externalized tool results.
+- **Knowledge base**: Structure-aware chunking, FTS5 Chinese bigrams, local ONNX vectors, RRF fusion, and source numbering.
+- **Extensions**: Three-level progressive skill disclosure, declarative plugins, and MCP client / server.
+- **Storage**: SQLite WAL + FTS5 + schema v3; all core data is locally readable and portable.
 
-更详细的分层、协议和设计取舍见官网文档站。
+For more detail on layers, protocols, and design trade-offs, see the official documentation site.
 
-## 版本
+## Versions
 
-| 组件 | 当前版本 |
+| Component | Current version |
 |---|---|
-| Flutter 应用 | `3.3.0+69` |
+| Flutter app | `3.3.0+69` |
 | open-note-core | `0.4.0` |
 | open-note-cli | `0.4.0` |
 | open-note-mcp | `0.4.0` |
 | SQLite schema | `v3` |
 
-3.3.0 的文档导入结构增强、自建更新服务与公告、系统通知、后台驻留与常驻提醒、3.2.32 的内置 whisper.cpp 与预热、3.2.31 的模型下载容错与诊断日志、3.2.30 的 Windows Whisper 安装修复、3.2.29 的菜单栏红点尺寸、3.2.28 的快捷入口与菜单栏状态、3.2.27 的音视频提示词与统一摘要、3.2.26 的默认窗口尺寸、3.2.25 的音视频整理强度与日志、3.2.24 的音视频开关与专家菜单、3.2.23 的对话标题细节、3.2.22 的对话标题布局、3.2.21 的模型列表与切换、3.2.20 的欢迎页布局、模版上下文与模型状态区分、3.2.19 的 AI 服务商模板与删除规则、3.2.18 的多版本嵌入模型与自动重建、3.2.17 的本地嵌入模型下载、3.2.16 的设置布局与网络提示修复、3.2.15 的桌面体验修复、3.2.14 的图片粘贴修复、3.2.13 的界面调整与 3.2.12 的相对时间修复见
-[CHANGELOG.md](CHANGELOG.md)。Python 包从
-0.3.2 升级到 0.4.0 的修复、兼容性变化和验证记录见 [packages/CHANGELOG.md](packages/CHANGELOG.md)。
+See [CHANGELOG.md](CHANGELOG.md) for 3.3.0's enhanced document-import structure, self-hosted update service and announcements, system notifications, background residency and persistent reminders; 3.2.32's bundled whisper.cpp and warm-up; 3.2.31's model-download resilience and diagnostic logging; 3.2.30's Windows Whisper installation fix; 3.2.29's menu bar red-dot size; 3.2.28's quick entry and menu bar status; 3.2.27's media prompts and unified summaries; 3.2.26's default window size; 3.2.25's media detail levels and logging; 3.2.24's media toggles and expert menu; 3.2.23's conversation title details; 3.2.22's conversation title layout; 3.2.21's model list and switching; 3.2.20's welcome-page layout, template context, and model-status distinction; 3.2.19's AI provider templates and deletion rules; 3.2.18's multiple embedding-model versions and automatic rebuilds; 3.2.17's local embedding-model download; 3.2.16's settings layout and network-hint fixes; 3.2.15's desktop experience fixes; 3.2.14's image-paste fix; 3.2.13's interface adjustments; and 3.2.12's relative-time fix. See [packages/CHANGELOG.md](packages/CHANGELOG.md) for fixes, compatibility changes, and verification records for the Python packages' upgrade from 0.3.2 to 0.4.0.
 
-## 项目结构
+## Project structure
 
 ```text
-lib/             Flutter UI、Agent、存储与服务
-engine/          本地 Python 引擎（RAG / 解析 / 重排）
-packages/        open-note-core / cli / mcp 三个 Python 包
-macos/           macOS 原生工程
-windows/         Windows 原生工程
-linux/           Linux 原生工程
-docs/            MCP 安装说明与 README 截图
-scripts/         构建、检查与发布脚本
-test/            Flutter 测试
+lib/             Flutter UI, Agent, storage, and services
+engine/          Local Python engine (RAG / parsing / reranking)
+packages/        open-note-core / cli / mcp Python packages
+macos/           macOS native project
+windows/         Windows native project
+linux/           Linux native project
+docs/            MCP installation guide and README screenshots
+scripts/         Build, check, and release scripts
+test/            Flutter tests
 ```
 
-## 文档
+## Documentation
 
-- [MCP 安装说明](docs/mcp/MCP_INSTALL.md)
-- [Python 包维护与发布](packages/README.md)
-- [Flutter 变更日志](CHANGELOG.md)
-- [Python 包更新日志](packages/CHANGELOG.md)
+- [MCP installation guide](docs/mcp/MCP_INSTALL.md)
+- [Python package maintenance and release](packages/README.md)
+- [Flutter changelog](CHANGELOG.md)
+- [Python package changelog](packages/CHANGELOG.md)
 
-## 参与贡献
+## Contributing
 
-欢迎提交 Issue 和 Pull Request。提交前请先运行 `./scripts/check.sh`；涉及 Python 包行为的
-改动，请在 `packages/tests/` 补对应测试。安全相关问题请不要公开贴出利用细节，请通过 GitHub 账号
-[@The-Flash-7](https://github.com/The-Flash-7) 联系维护者。
+Issues and pull requests are welcome. Before submitting, run `./scripts/check.sh`; for changes that affect Python package behavior, add corresponding tests under `packages/tests/`. For security issues, please do not post exploit details publicly; contact the maintainer via GitHub [@The-Flash-7](https://github.com/The-Flash-7).
 
-如果 OpenNote 对你有帮助，欢迎点一个 Star，或把使用体验写成 Issue 告诉我们。
+If OpenNote has helped you, consider giving it a Star or telling us about your experience in an Issue.
 
 ## License
 
-[Apache-2.0](LICENSE)。Copyright © 2026 litongshuai.
+[Apache-2.0](LICENSE). Copyright © 2026 litongshuai.
 
-OpenNote 名称、Logo 和应用图标不随 Apache-2.0 授权，见 [TRADEMARK.md](TRADEMARK.md)。
-字体、图标和第三方依赖的许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+The OpenNote name, logo, and app icon are not licensed under Apache-2.0; see [TRADEMARK.md](TRADEMARK.md).
+Font, icon, and third-party dependency licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
