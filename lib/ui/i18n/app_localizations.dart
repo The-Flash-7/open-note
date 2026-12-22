@@ -354,8 +354,12 @@ class AppLocalizations {
     "开源许可：Apache-2.0": "Open source: Apache-2.0",
     "支持任意 OpenAI 兼容接口或 Anthropic 接口。":
         "Works with any OpenAI-compatible or Anthropic endpoint.",
+    "支持 OpenAI 兼容、OpenAI Responses 或 Anthropic 接口。":
+        "Works with OpenAI-compatible, OpenAI Responses or Anthropic endpoints.",
     "OpenAI 兼容（/chat/completions）": "OpenAI compatible (/chat/completions)",
+    "OpenAI Responses（/responses）": "OpenAI Responses (/responses)",
     "OpenAI 兼容": "OpenAI compatible",
+    "OpenAI Responses": "OpenAI Responses",
     "连接成功，模型可用": "Connected. Model is available.",
     "连接未通过：请检查地址、Key 或模型名":
         "Connection failed. Check the URL, key or model name.",

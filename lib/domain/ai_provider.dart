@@ -3,7 +3,7 @@
 
 import '../core/json.dart';
 
-enum AiProtocol { openaiCompatible, anthropic, ollama }
+enum AiProtocol { openaiCompatible, openAiResponses, anthropic, ollama }
 
 class AiModelInfo {
   const AiModelInfo({
@@ -192,6 +192,9 @@ class AiProviderConfig {
     if (base.endsWith('/chat/completions')) {
       base = base.substring(0, base.length - '/chat/completions'.length);
     }
+    if (base.endsWith('/responses')) {
+      base = base.substring(0, base.length - '/responses'.length);
+    }
     return base;
   }
 
@@ -203,6 +206,12 @@ class AiProviderConfig {
     }
     if (base.endsWith('/v1')) return '$base/chat/completions';
     return '$base/v1/chat/completions';
+  }
+
+  String get responsesUrl {
+    final base = apiBaseUrl;
+    if (base.endsWith('/v1')) return '$base/responses';
+    return '$base/v1/responses';
   }
 
   /// Candidate URLs for listing models, in the order they should be tried.
@@ -363,26 +372,50 @@ class AiProviderPresets {
   static AiProviderConfig openAi() => const AiProviderConfig(
     id: 'openai',
     name: 'OpenAI',
-    protocol: AiProtocol.openaiCompatible,
+    protocol: AiProtocol.openAiResponses,
     baseUrl: 'https://api.openai.com',
-    defaultModel: 'gpt-5.1',
-    fastModel: 'gpt-5-mini',
+    defaultModel: 'gpt-6.2-sol',
+    fastModel: 'gpt-6.1-terra',
     models: [
       AiModelInfo(
-        id: 'gpt-5.1',
-        name: 'GPT-5.1',
-        contextWindow: 1000000,
+        id: 'gpt-6.2-sol',
+        name: 'GPT-6.2 Sol',
+        contextWindow: 1050000,
         maxOutputTokens: 128000,
         supportsVision: true,
         supportsReasoning: true,
+        inputPricePerMillion: 2,
+        outputPricePerMillion: 10,
       ),
       AiModelInfo(
-        id: 'gpt-5-mini',
-        name: 'GPT-5 mini',
-        contextWindow: 1000000,
-        maxOutputTokens: 65536,
+        id: 'gpt-6.1-terra',
+        name: 'GPT-6.1 Terra',
+        contextWindow: 1050000,
+        maxOutputTokens: 128000,
         supportsVision: true,
         supportsReasoning: true,
+        inputPricePerMillion: 1,
+        outputPricePerMillion: 5,
+      ),
+      AiModelInfo(
+        id: 'gpt-6-luna',
+        name: 'GPT-6 Luna',
+        contextWindow: 1050000,
+        maxOutputTokens: 128000,
+        supportsVision: true,
+        supportsReasoning: true,
+        inputPricePerMillion: 0.1,
+        outputPricePerMillion: 0.5,
+      ),
+      AiModelInfo(
+        id: 'gpt-6.3-astra',
+        name: 'GPT-6.3 Astra',
+        contextWindow: 1050000,
+        maxOutputTokens: 128000,
+        supportsVision: true,
+        supportsReasoning: true,
+        inputPricePerMillion: 8,
+        outputPricePerMillion: 40,
       ),
     ],
   );
@@ -392,27 +425,133 @@ class AiProviderPresets {
     name: 'Anthropic',
     protocol: AiProtocol.anthropic,
     baseUrl: 'https://api.anthropic.com',
-    defaultModel: 'claude-sonnet-4-5',
-    fastModel: 'claude-haiku-4-5',
+    defaultModel: 'claude-sonnet-5-6',
+    fastModel: 'claude-haiku-5-5',
     models: [
       AiModelInfo(
-        id: 'claude-sonnet-4-5',
-        name: 'Claude Sonnet 4.5',
+        id: 'claude-sonnet-5-6',
+        name: 'Claude Sonnet 5.6',
         contextWindow: 1000000,
-        maxOutputTokens: 64000,
+        maxOutputTokens: 128000,
         supportsVision: true,
         supportsReasoning: true,
       ),
       AiModelInfo(
-        id: 'claude-haiku-4-5',
-        name: 'Claude Haiku 4.5',
+        id: 'claude-opus-5-6',
+        name: 'Claude Opus 5.6',
         contextWindow: 1000000,
-        maxOutputTokens: 32000,
+        maxOutputTokens: 128000,
+        supportsVision: true,
+        supportsReasoning: true,
+      ),
+      AiModelInfo(
+        id: 'claude-haiku-5-5',
+        name: 'Claude Haiku 5.5',
+        contextWindow: 1000000,
+        maxOutputTokens: 128000,
+        supportsVision: true,
+        supportsReasoning: true,
+      ),
+      AiModelInfo(
+        id: 'claude-fable-5-2',
+        name: 'Claude Fable 5.2',
+        contextWindow: 1000000,
+        maxOutputTokens: 128000,
         supportsVision: true,
         supportsReasoning: true,
       ),
     ],
   );
+
+  /// Moves an Anthropic preset saved before the Claude 5 release off the
+  /// retired Sonnet 4.5 default. The user's own model choice is left alone.
+  static AiProviderConfig? migrateStoredAnthropic(AiProviderConfig provider) {
+    if (provider.protocol != AiProtocol.anthropic ||
+        provider.id != 'anthropic') {
+      return null;
+    }
+    const retiredDefaults = {'claude-sonnet-4-5', 'claude-sonnet-4-5-20250929'};
+    if (!retiredDefaults.contains(provider.defaultModel.trim())) return null;
+
+    final preset = anthropic();
+    const oldFastModels = {'claude-haiku-4-5', 'claude-haiku-4-5-20251001'};
+    var next = provider.copyWith(
+      defaultModel: preset.defaultModel,
+      fastModel:
+          provider.fastModel == null ||
+              oldFastModels.contains(provider.fastModel!.trim())
+          ? preset.fastModel
+          : provider.fastModel,
+    );
+
+    final stockOldList =
+        provider.models.length == 2 &&
+        provider.models.any((model) => model.id == 'claude-sonnet-4-5') &&
+        provider.models.any((model) => model.id == 'claude-haiku-4-5');
+    if (stockOldList || provider.models.isEmpty) {
+      next = next.copyWith(models: preset.models);
+    } else {
+      final models = [
+        for (final model in provider.models)
+          if (!retiredDefaults.contains(model.id)) model,
+      ];
+      final present = {for (final model in models) model.id};
+      for (final model in preset.models) {
+        if (!present.contains(model.id)) models.add(model);
+      }
+      next = next.copyWith(models: models);
+    }
+    return next;
+  }
+
+  /// Moves the built-in OpenAI provider saved with the old Chat Completions
+  /// preset to the native Responses API.
+  ///
+  /// Only the stock `gpt-5.1` / `gpt-5-mini` provider is migrated. A model the
+  /// user chose deliberately, or a custom OpenAI-compatible endpoint, is left
+  /// untouched.
+  static AiProviderConfig? migrateStoredOpenAi(AiProviderConfig provider) {
+    if (provider.id != 'openai' ||
+        provider.protocol != AiProtocol.openaiCompatible) {
+      return null;
+    }
+    final host = Uri.tryParse(provider.baseUrl.trim())?.host.toLowerCase();
+    if (host != 'api.openai.com') return null;
+
+    const retiredDefaults = {'gpt-5.1', 'gpt-5-mini'};
+    if (!retiredDefaults.contains(provider.defaultModel.trim())) return null;
+
+    final preset = openAi();
+    const oldFastModels = {'gpt-5-mini', 'gpt-5.1'};
+    var next = provider.copyWith(
+      protocol: AiProtocol.openAiResponses,
+      defaultModel: preset.defaultModel,
+      fastModel:
+          provider.fastModel == null ||
+              oldFastModels.contains(provider.fastModel!.trim())
+          ? preset.fastModel
+          : provider.fastModel,
+    );
+
+    final stockOldList =
+        provider.models.length == 2 &&
+        provider.models.any((model) => model.id == 'gpt-5.1') &&
+        provider.models.any((model) => model.id == 'gpt-5-mini');
+    if (stockOldList || provider.models.isEmpty) {
+      next = next.copyWith(models: preset.models);
+    } else {
+      final models = [
+        for (final model in provider.models)
+          if (!retiredDefaults.contains(model.id)) model,
+      ];
+      final present = {for (final model in models) model.id};
+      for (final model in preset.models) {
+        if (!present.contains(model.id)) models.add(model);
+      }
+      next = next.copyWith(models: models);
+    }
+    return next;
+  }
 
   static AiProviderConfig ollama() => const AiProviderConfig(
     id: 'ollama',

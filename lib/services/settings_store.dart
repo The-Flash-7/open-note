@@ -40,20 +40,26 @@ class SettingsStore extends ChangeNotifier {
       }
       final providers = <AiProviderConfig>[];
       var migratedPlaintextKey = false;
+      var migratedProviders = false;
       for (final provider in _settings.providers) {
-        final key = await _readKey(provider.id);
+        final migrated =
+            AiProviderPresets.migrateStoredAnthropic(provider) ??
+            AiProviderPresets.migrateStoredOpenAi(provider);
+        final current = migrated ?? provider;
+        if (migrated != null) migratedProviders = true;
+        final key = await _readKey(current.id);
         if (key != null) {
-          providers.add(provider.copyWith(apiKey: key));
+          providers.add(current.copyWith(apiKey: key));
         } else {
-          providers.add(provider);
-          if (provider.apiKey.isNotEmpty) {
-            await _writeKey(provider.id, provider.apiKey);
+          providers.add(current);
+          if (current.apiKey.isNotEmpty) {
+            await _writeKey(current.id, current.apiKey);
             migratedPlaintextKey = true;
           }
         }
       }
       _settings = _settings.copyWith(providers: providers);
-      if (migratedPlaintextKey) {
+      if (migratedPlaintextKey || migratedProviders) {
         await dao.putJson(_settingsKey, _sanitised(_settings));
       }
     } catch (error, stack) {

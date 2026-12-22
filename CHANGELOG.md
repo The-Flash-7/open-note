@@ -7,6 +7,30 @@
 
 变更类型：新增（新功能）、变更（对现有功能的更改）、弃用（即将移除的功能）、移除（已移除的功能）、修复（任何 bug 修复）、安全（漏洞修复或安全改进）
 
+## 3.3.1 — Anthropic 与 OpenAI 模型兼容性修复
+
+### Anthropic
+
+- **按模型能力而不是单个模型 ID 适配请求。** 新增能力矩阵覆盖 15 个 Claude 模型族：按代际判断是否发送 `temperature`、是否允许强制 `tool_choice`、是否使用 Structured Outputs v2 以及是否需要 thinking block recovery。
+- **思考块可以跨工具调用安全回传。** 流式捕获 `thinking`（含签名）、`redacted_thinking`、`text` 与 `tool_use` blocks；只在仍等待工具结果的 assistant 轮原样回放，完成后的历史轮不重复发送。
+- **前缀变化不再触发 thinking 校验失败。** 当上下文压缩改写对话前缀时，使用 `thinking-binding-controls-2026-08-01` 的 `drop_block` 行为，并保留用户已有的 `anthropic-beta` 配置。
+- **结构化结果先校验再使用。** 对强制工具调用、参数和文本回退结果执行本地 JSON Schema 校验；无法保证完整或符合 schema 时返回失败，由调用方按原有降级链处理。
+- **Anthropic 预设更新为四个模型。** 默认 `claude-sonnet-5-6`，快速模型 `claude-haiku-5-5`，可选 `claude-opus-5-6` 与 `claude-fable-5-2`；旧的内置默认配置启动时自动迁移，用户主动选择的模型和自定义端点不受影响。
+- **读取模型列表中的真实上限。** 刷新 Anthropic 模型列表时同步读取 `max_input_tokens` 和 `max_tokens`，避免把上下文窗口与输出上限写回旧值。
+
+### OpenAI
+
+- **新增原生 Responses API 适配。** 支持流式文本、函数工具调用、reasoning summary、usage、incomplete 与 failed 状态；请求保持无状态并回传加密 reasoning items，使工具调用可以继续原来的推理。
+- **新增 OpenAI 能力矩阵。** 按模型族处理 `temperature`、`max_completion_tokens` 和 Chat Completions 的 `reasoning_effort` 限制；对只能通过 Responses 调用工具的模型直接提示切换协议，不再发送注定返回 400 的请求。
+- **保留 OpenAI-compatible 网关的旧请求格式。** 第三方网关未识别到 GPT 规则时继续使用原来的参数，内置 OpenAI 新增可选的 OpenAI Responses 协议。
+- **OpenAI 预设更新为四个模型。** 默认 `gpt-6.2-sol`，快速模型 `gpt-6.1-terra`，可选 `gpt-6-luna` 与 `gpt-6.3-astra`；旧的内置 `gpt-5.1` / `gpt-5-mini` 预设自动迁移到新列表与 Responses 协议。
+- **统一保存跨服务商的原生内容。** assistant 的 provider-native blocks 改为通用字段保存，同时兼容旧版 Anthropic 字段，保证历史会话仍可继续工具调用。
+
+### 验证
+
+- 新增 Anthropic 与 OpenAI 兼容性测试，覆盖能力矩阵、请求格式、工具续轮回放、预设迁移和 schema 校验。
+- 全量测试 `342 passed，6 skipped`。
+
 ## 3.3.0 — 文档导入、更新服务与后台驻留
 
 ### 导入

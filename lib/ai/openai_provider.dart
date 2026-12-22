@@ -11,6 +11,7 @@ import '../core/json.dart';
 import '../core/network_logging.dart';
 import '../domain/ai_provider.dart';
 import 'models.dart';
+import 'openai_model_capabilities.dart';
 import 'provider.dart';
 import 'sse.dart';
 
@@ -47,20 +48,41 @@ class OpenAiCompatibleProvider extends AiProvider {
       if (!cancelToken.isCancelled) cancelToken.cancel(reason);
     });
 
+    final capabilities = OpenAiModelCapabilities.forModel(request.model);
+    final sendsTools =
+        request.tools.isNotEmpty &&
+        request.toolChoice.mode != AiToolChoiceMode.none;
+    if (sendsTools &&
+        capabilities.chatTools == OpenAiChatToolSupport.responsesOnly) {
+      yield AiError(
+        message:
+            '模型 ${request.model} 无法通过 Chat Completions 调用工具；'
+            '请改用 OpenAI Responses 协议。',
+        code: 'responses_required',
+      );
+      return;
+    }
+    final tokenLimitField = capabilities.usesMaxCompletionTokens
+        ? 'max_completion_tokens'
+        : 'max_tokens';
+
     final body = <String, Object?>{
       'model': request.model,
       'messages': request.messages.map((m) => m.toOpenAiJson()).toList(),
       'stream': true,
-      'temperature': request.temperature,
+      if (capabilities.acceptsSamplingParameters)
+        'temperature': request.temperature,
       if (request.maxOutputTokens != null)
-        'max_tokens': request.maxOutputTokens,
+        tokenLimitField: request.maxOutputTokens,
+      if (sendsTools &&
+          capabilities.chatTools == OpenAiChatToolSupport.requiresNoReasoning)
+        'reasoning_effort': 'none',
       if (config.supportsStreamUsage)
         'stream_options': const {'include_usage': true},
       ...request.extraBody,
     };
 
-    if (request.tools.isNotEmpty &&
-        request.toolChoice.mode != AiToolChoiceMode.none) {
+    if (sendsTools) {
       body['tools'] = request.tools.map((t) => t.toOpenAiJson()).toList();
       body['tool_choice'] = switch (request.toolChoice.mode) {
         AiToolChoiceMode.auto => 'auto',

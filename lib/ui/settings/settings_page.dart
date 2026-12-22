@@ -2875,7 +2875,7 @@ class _ProviderDialogState extends State<_ProviderDialog> {
   Widget build(BuildContext context) {
     return AppDialog(
       title: '添加自定义提供商',
-      description: '支持任意 OpenAI 兼容接口或 Anthropic 接口。',
+      description: '支持 OpenAI 兼容、OpenAI Responses 或 Anthropic 接口。',
       maxWidth: 520,
       child: Column(
         children: [
@@ -2891,6 +2891,10 @@ class _ProviderDialogState extends State<_ProviderDialog> {
               DropdownMenuItem(
                 value: AiProtocol.openaiCompatible,
                 child: Text('OpenAI 兼容（/chat/completions）'),
+              ),
+              DropdownMenuItem(
+                value: AiProtocol.openAiResponses,
+                child: Text('OpenAI Responses（/responses）'),
               ),
               DropdownMenuItem(
                 value: AiProtocol.anthropic,

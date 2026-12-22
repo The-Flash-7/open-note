@@ -3,6 +3,7 @@
 
 import '../../ai/models.dart';
 import '../../core/cancellation.dart';
+import '../../core/json.dart';
 import '../../core/text_tools.dart';
 import '../../data/database/conversation_dao.dart';
 import '../../domain/app_settings.dart';
@@ -171,6 +172,10 @@ class ContextManager {
         ? null
         : segments.map((segment) => segment.content).join('\n\n');
 
+    final tailMessages = [
+      for (final message in tail)
+        _withProviderContentBlocks(_toAiMessage(message), message),
+    ];
     final messages = <AiMessage>[
       AiMessage(role: AiRole.system, content: systemPrompt),
       for (var i = 0; i < segments.length; i++)
@@ -184,7 +189,7 @@ class ContextManager {
           content:
               '<context_summary>早期对话 ${dropped.length} 条已省略（上下文压缩未启用）。</context_summary>',
         ),
-      ...tail.map(_toAiMessage),
+      ...tailMessages,
     ];
 
     // Per-message context (open note, memories, evidence, clock, requirement)
@@ -213,6 +218,7 @@ class ContextManager {
       tokens -= estimator.estimateText(removed.content) + 16;
       _trimLeadingToolsOfAi(messages);
     }
+    _retainOnlyPendingProviderBlocks(messages);
 
     return ContextBuildResult(
       messages: messages,
@@ -392,6 +398,65 @@ class ContextManager {
           toolCallId: message.toolCallId,
           toolName: message.toolName,
         );
+    }
+  }
+
+  AiMessage _withProviderContentBlocks(AiMessage target, ChatMessage source) {
+    if (target.role != AiRole.assistant) return target;
+    // Older builds stored the same field under an Anthropic-specific key.
+    // Keep reading it so conversations created before the generic name are
+    // still resumable.
+    final raw =
+        source.meta['providerContentBlocks'] ??
+        source.meta['anthropicContentBlocks'];
+    final blocks = Json.asList(raw).whereType<Map>().map(Json.asMap).toList();
+    if (blocks.isEmpty) return target;
+    return AiMessage(
+      role: target.role,
+      content: target.content,
+      toolCalls: target.toolCalls,
+      providerContentBlocks: blocks,
+    );
+  }
+
+  /// Only the latest assistant turn can still have pending tool results. Its
+  /// provider-native blocks must be replayed; older turns may omit them.
+  /// Anthropic thinking blocks can be invalidated by a rewritten conversation
+  /// prefix, so leave the historical ones out.
+  void _retainOnlyPendingProviderBlocks(List<AiMessage> messages) {
+    var lastAssistant = -1;
+    for (var i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role == AiRole.assistant) {
+        lastAssistant = i;
+        break;
+      }
+    }
+
+    var hasToolResult = false;
+    if (lastAssistant >= 0) {
+      for (var i = lastAssistant + 1; i < messages.length; i++) {
+        final role = messages[i].role;
+        if (role == AiRole.tool) {
+          hasToolResult = true;
+        } else if (role == AiRole.user || role == AiRole.assistant) {
+          hasToolResult = false;
+          break;
+        }
+      }
+    }
+
+    for (var i = 0; i < messages.length; i++) {
+      if (i == lastAssistant && hasToolResult) continue;
+      final message = messages[i];
+      if (message.providerContentBlocks.isEmpty) continue;
+      messages[i] = AiMessage(
+        role: message.role,
+        content: message.content,
+        toolCalls: message.toolCalls,
+        toolCallId: message.toolCallId,
+        toolName: message.toolName,
+        images: message.images,
+      );
     }
   }
 

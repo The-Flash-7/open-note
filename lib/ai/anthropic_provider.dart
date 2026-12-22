@@ -10,6 +10,7 @@ import '../core/cancellation.dart';
 import '../core/json.dart';
 import '../core/network_logging.dart';
 import '../domain/ai_provider.dart';
+import 'anthropic_model_capabilities.dart';
 import 'models.dart';
 import 'provider.dart';
 import 'sse.dart';
@@ -53,21 +54,51 @@ class AnthropicProvider extends AiProvider {
     final messages = _convertMessages(
       request.messages.where((m) => m.role != AiRole.system).toList(),
     );
+    final modelCapabilities = AnthropicModelCapabilities.forModel(
+      request.model,
+    );
+    final hasReplayableThinking = request.messages.any(
+      (message) => message.providerContentBlocks.any(
+        (block) =>
+            block['type'] == 'thinking' || block['type'] == 'redacted_thinking',
+      ),
+    );
+    final needsThinkingRecovery =
+        modelCapabilities.supportsThinkingBlockRecovery &&
+        hasReplayableThinking;
 
     final body = <String, Object?>{
       'model': request.model,
       'max_tokens': request.maxOutputTokens ?? config.maxOutputTokens,
       'messages': messages,
       'stream': true,
-      'temperature': request.temperature.clamp(0.0, 1.0),
+      if (modelCapabilities.acceptsSamplingParameters)
+        'temperature': request.temperature.clamp(0.0, 1.0),
       if (system.isNotEmpty) 'system': system,
+      if (needsThinkingRecovery)
+        'thinking': {
+          'type': 'adaptive',
+          // Context compaction can change the prefix above a pending tool-use
+          // turn. Let the API drop only the now-invalid block instead of
+          // failing the continuation (beta header below).
+          'block_binding': {'prefix_mismatch_behavior': 'drop_block'},
+        },
       ...request.extraBody,
     };
 
     if (request.tools.isNotEmpty &&
         request.toolChoice.mode != AiToolChoiceMode.none) {
       body['tools'] = request.tools.map((t) => t.toAnthropicJson()).toList();
-      body['tool_choice'] = switch (request.toolChoice.mode) {
+      var toolChoiceMode = request.toolChoice.mode;
+      if ((toolChoiceMode == AiToolChoiceMode.required ||
+              toolChoiceMode == AiToolChoiceMode.specific) &&
+          !modelCapabilities.supportsForcedToolChoice) {
+        // Newer models reject the request outright. Callers using
+        // extractStructured add an explicit instruction; falling back to auto
+        // also keeps other tool-loop callers working.
+        toolChoiceMode = AiToolChoiceMode.auto;
+      }
+      body['tool_choice'] = switch (toolChoiceMode) {
         AiToolChoiceMode.auto => {'type': 'auto'},
         AiToolChoiceMode.none => {'type': 'none'},
         AiToolChoiceMode.required => {'type': 'any'},
@@ -78,13 +109,35 @@ class AnthropicProvider extends AiProvider {
       };
     }
 
+    final requestHeaders = <String, Object?>{};
+    if (needsThinkingRecovery) {
+      const beta = 'thinking-binding-controls-2026-08-01';
+      var configuredBeta = '';
+      for (final entry in config.headers.entries) {
+        if (entry.key.toLowerCase() == 'anthropic-beta') {
+          configuredBeta = entry.value;
+          break;
+        }
+      }
+      final betas = configuredBeta
+          .split(',')
+          .map((value) => value.trim())
+          .where((value) => value.isNotEmpty)
+          .toList();
+      if (!betas.contains(beta)) betas.add(beta);
+      requestHeaders['anthropic-beta'] = betas.join(',');
+    }
+
     final dio = _client();
     Response<ResponseBody> response;
     try {
       response = await dio.post<ResponseBody>(
         config.chatCompletionsUrl,
         data: body,
-        options: Options(responseType: ResponseType.stream),
+        options: Options(
+          responseType: ResponseType.stream,
+          headers: requestHeaders.isEmpty ? null : requestHeaders,
+        ),
         cancelToken: cancelToken,
       );
     } on DioException catch (error) {
@@ -119,6 +172,7 @@ class AnthropicProvider extends AiProvider {
 
     var finishReason = AiFinishReason.stop;
     var usage = const AiUsage();
+    final contentBlocks = _AnthropicContentBlocks();
 
     try {
       await for (final event in SseParser.parse(stream)) {
@@ -145,6 +199,7 @@ class AnthropicProvider extends AiProvider {
           case 'content_block_start':
             final index = Json.asInt(json['index']) ?? 0;
             final block = Json.asMap(json['content_block']);
+            contentBlocks.start(index, block);
             if (block['type'] == 'tool_use') {
               yield AiToolCallDelta(
                 index: index,
@@ -158,6 +213,7 @@ class AnthropicProvider extends AiProvider {
           case 'content_block_delta':
             final index = Json.asInt(json['index']) ?? 0;
             final delta = Json.asMap(json['delta']);
+            contentBlocks.delta(index, delta);
             switch (delta['type']) {
               case 'text_delta':
                 final text = delta['text'];
@@ -199,7 +255,11 @@ class AnthropicProvider extends AiProvider {
             break;
 
           case 'message_stop':
-            yield AiDone(finishReason: finishReason, usage: usage);
+            yield AiDone(
+              finishReason: finishReason,
+              usage: usage,
+              contentBlocks: contentBlocks.build(),
+            );
             return;
 
           case 'error':
@@ -215,7 +275,11 @@ class AnthropicProvider extends AiProvider {
         }
       }
 
-      yield AiDone(finishReason: finishReason, usage: usage);
+      yield AiDone(
+        finishReason: finishReason,
+        usage: usage,
+        contentBlocks: contentBlocks.build(),
+      );
     } on DioException catch (error) {
       if (CancelToken.isCancel(error)) {
         yield const AiDone(finishReason: AiFinishReason.cancelled);
@@ -276,13 +340,19 @@ class AnthropicProvider extends AiProvider {
               .whereType<Map>()
               .map((raw) {
                 final map = Json.asMap(raw);
+                final fetchedMaxOutput = Json.asInt(map['max_tokens']);
                 return AiModelInfo(
                   id: (map['id'] ?? '').toString(),
                   name: (map['display_name'] ?? map['id'] ?? '').toString(),
                   contextWindow:
+                      Json.asInt(map['max_input_tokens']) ??
                       Json.asInt(map['context_window']) ??
                       ModelContextWindows.guess((map['id'] ?? '').toString()) ??
                       200000,
+                  maxOutputTokens:
+                      fetchedMaxOutput != null && fetchedMaxOutput > 0
+                      ? fetchedMaxOutput
+                      : 8192,
                   supportsTools: true,
                   supportsVision: true,
                 );
@@ -367,6 +437,8 @@ class AnthropicProvider extends AiProvider {
     'tool_use' => AiFinishReason.toolCalls,
     'max_tokens' => AiFinishReason.length,
     'refusal' => AiFinishReason.contentFilter,
+    'schema_enforcement_failed' => AiFinishReason.schemaFailed,
+    'model_context_window_exceeded' => AiFinishReason.length,
     _ => AiFinishReason.stop,
   };
 
@@ -414,4 +486,88 @@ class AnthropicProvider extends AiProvider {
     DioExceptionType.connectionError => '无法连接 Anthropic，请检查网络与代理',
     _ => 'Anthropic 请求失败：${error.message ?? error.type.name}',
   };
+}
+
+/// Reconstructs the original assistant content blocks while streaming.
+///
+/// Later Anthropic models need signed thinking blocks (and their order)
+/// replayed unchanged in a tool-use loop. The normal text/tool accumulators
+/// are lossy by design, so keep the provider-native blocks alongside them.
+class _AnthropicContentBlocks {
+  final Map<int, _AnthropicContentBlockBuilder> _blocks = {};
+
+  void start(int index, Map<String, dynamic> block) {
+    _blocks[index] = _AnthropicContentBlockBuilder(block);
+  }
+
+  void delta(int index, Map<String, dynamic> delta) {
+    _blocks[index]?.addDelta(delta);
+  }
+
+  List<Map<String, Object?>> build() {
+    final indices = _blocks.keys.toList()..sort();
+    return [for (final index in indices) _blocks[index]!.toJson()];
+  }
+}
+
+class _AnthropicContentBlockBuilder {
+  _AnthropicContentBlockBuilder(Map<String, dynamic> initial)
+    : _type = (initial['type'] ?? '').toString(),
+      _base = Map<String, Object?>.from(initial) {
+    if (_type == 'text') {
+      _text.write((initial['text'] ?? '').toString());
+    } else if (_type == 'thinking') {
+      _thinking.write((initial['thinking'] ?? '').toString());
+      _signature.write((initial['signature'] ?? '').toString());
+    }
+  }
+
+  final String _type;
+  final Map<String, Object?> _base;
+  final StringBuffer _text = StringBuffer();
+  final StringBuffer _thinking = StringBuffer();
+  final StringBuffer _signature = StringBuffer();
+  final StringBuffer _partialJson = StringBuffer();
+
+  void addDelta(Map<String, dynamic> delta) {
+    switch ((delta['type'] ?? '').toString()) {
+      case 'text_delta':
+        _text.write((delta['text'] ?? '').toString());
+        break;
+      case 'thinking_delta':
+        _thinking.write((delta['thinking'] ?? '').toString());
+        break;
+      case 'signature_delta':
+        _signature.write((delta['signature'] ?? '').toString());
+        break;
+      case 'input_json_delta':
+        _partialJson.write((delta['partial_json'] ?? '').toString());
+        break;
+    }
+  }
+
+  Map<String, Object?> toJson() {
+    final block = Map<String, Object?>.from(_base);
+    switch (_type) {
+      case 'text':
+        block['text'] = _text.toString();
+        break;
+      case 'thinking':
+        block['thinking'] = _thinking.toString();
+        if (_signature.isNotEmpty) block['signature'] = _signature.toString();
+        break;
+      case 'tool_use':
+        final partial = _partialJson.toString().trim();
+        if (partial.isNotEmpty) {
+          try {
+            block['input'] = Json.asMap(jsonDecode(partial));
+          } catch (_) {
+            // Keep the input from the block_start event. The tool-call
+            // accumulator has its own defensive handling for invalid JSON.
+          }
+        }
+        break;
+    }
+    return block;
+  }
 }

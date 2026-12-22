@@ -444,6 +444,7 @@ class AgentHarness {
         final thinkingBuffer = StringBuffer();
         final accumulator = ToolCallAccumulator();
         var finishReason = AiFinishReason.stop;
+        var contentBlocks = const <Map<String, Object?>>[];
         var emittedText = false;
         AiError? streamError;
         var attempts = 0;
@@ -457,6 +458,7 @@ class AgentHarness {
           emittedText = false;
           streamError = null;
           finishReason = AiFinishReason.stop;
+          contentBlocks = const [];
 
           try {
             await for (final event in client.stream(
@@ -498,6 +500,9 @@ class AgentHarness {
                   break;
                 case AiDone():
                   finishReason = event.finishReason;
+                  if (event.contentBlocks.isNotEmpty) {
+                    contentBlocks = event.contentBlocks;
+                  }
                   if (event.usage != null) budget.recordUsage(event.usage!);
                   break;
                 case AiError():
@@ -631,6 +636,8 @@ class AgentHarness {
                   strict: strictNotes,
                   replaced: strictReplaced,
                 ),
+              if (contentBlocks.isNotEmpty)
+                'providerContentBlocks': contentBlocks,
             },
           ),
         );
@@ -639,6 +646,7 @@ class AgentHarness {
           role: AiRole.assistant,
           content: assistantText,
           toolCalls: calls,
+          providerContentBlocks: contentBlocks,
         );
 
         if (calls.isEmpty) {

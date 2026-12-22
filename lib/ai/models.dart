@@ -14,6 +14,7 @@ class AiMessage {
     this.toolCallId,
     this.toolName,
     this.images = const [],
+    this.providerContentBlocks = const [],
   });
 
   final AiRole role;
@@ -22,6 +23,17 @@ class AiMessage {
   final String? toolCallId;
   final String? toolName;
   final List<String> images;
+
+  /// Raw assistant output items from providers that require their exact
+  /// replay: Anthropic signed thinking blocks or OpenAI Responses reasoning
+  /// items.
+  ///
+  /// This is only attached to the assistant turn that still has pending tool
+  /// results. Historical provider items are intentionally not replayed after
+  /// the turn is finished: Anthropic permits omitting its thinking blocks and
+  /// OpenAI Responses can continue from reconstructed messages and tools. This
+  /// also keeps a rewritten conversation prefix from invalidating the request.
+  final List<Map<String, Object?>> providerContentBlocks;
 
   Map<String, Object?> toOpenAiJson() {
     if (role == AiRole.tool) {
@@ -62,6 +74,9 @@ class AiMessage {
       };
     }
     if (role == AiRole.assistant) {
+      if (providerContentBlocks.isNotEmpty) {
+        return {'role': 'assistant', 'content': providerContentBlocks};
+      }
       final blocks = <Map<String, Object?>>[];
       if (content.isNotEmpty) {
         blocks.add({'type': 'text', 'text': content});
@@ -142,7 +157,15 @@ class AiRequest {
   final Map<String, Object?> extraBody;
 }
 
-enum AiFinishReason { stop, length, toolCalls, contentFilter, error, cancelled }
+enum AiFinishReason {
+  stop,
+  length,
+  toolCalls,
+  contentFilter,
+  schemaFailed,
+  error,
+  cancelled,
+}
 
 class AiUsage {
   const AiUsage({
@@ -225,9 +248,18 @@ class AiUsageEvent extends AiStreamEvent {
 }
 
 class AiDone extends AiStreamEvent {
-  const AiDone({this.finishReason = AiFinishReason.stop, this.usage});
+  const AiDone({
+    this.finishReason = AiFinishReason.stop,
+    this.usage,
+    this.contentBlocks = const [],
+  });
   final AiFinishReason finishReason;
   final AiUsage? usage;
+
+  /// Exact assistant content blocks as received: Anthropic content blocks or
+  /// OpenAI Responses output items, kept so a pending tool turn can be replayed
+  /// unchanged.
+  final List<Map<String, Object?>> contentBlocks;
 }
 
 class AiError extends AiStreamEvent {
@@ -250,6 +282,7 @@ class AiResponse {
     this.toolCalls = const [],
     this.usage = const AiUsage(),
     this.finishReason = AiFinishReason.stop,
+    this.contentBlocks = const [],
   });
 
   final String text;
@@ -257,4 +290,5 @@ class AiResponse {
   final List<ToolCall> toolCalls;
   final AiUsage usage;
   final AiFinishReason finishReason;
+  final List<Map<String, Object?>> contentBlocks;
 }

@@ -268,6 +268,7 @@ class _ProviderCardState extends State<ProviderCard> {
     final palette = context.palette;
     final protocolLabel = switch (widget.provider.protocol) {
       AiProtocol.openaiCompatible => 'OpenAI 兼容',
+      AiProtocol.openAiResponses => 'OpenAI Responses',
       AiProtocol.anthropic => 'Anthropic',
       AiProtocol.ollama => 'Ollama',
     };

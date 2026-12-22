@@ -123,4 +123,63 @@ class Json {
       return null;
     }
   }
+
+  /// A small validator for the JSON-schema subset used by the harness's
+  /// structured-output tools.
+  ///
+  /// Provider-side schema enforcement is advisory in Structured Outputs v2.
+  /// The harness still checks the required fields and primitive types before
+  /// handing a structured result to its caller. Unsupported schema keywords
+  /// are ignored, so this is intentionally a compatibility check rather than a
+  /// full JSON Schema implementation.
+  static bool matchesSchema(Map<String, Object?> schema, Object? value) {
+    final type = schema['type'];
+    if (type is String) {
+      final matches = switch (type) {
+        'object' => value is Map,
+        'array' => value is List,
+        'string' => value is String,
+        'number' => value is num,
+        'integer' =>
+          value is int ||
+              (value is num && value.isFinite && value == value.truncate()),
+        'boolean' => value is bool,
+        'null' => value == null,
+        _ => true,
+      };
+      if (!matches) return false;
+    }
+
+    final enumValues = schema['enum'];
+    if (enumValues is List && !enumValues.contains(value)) return false;
+
+    if (value is Map) {
+      final required = schema['required'];
+      if (required is List) {
+        for (final key in required) {
+          if (!value.containsKey(key)) return false;
+        }
+      }
+      final properties = schema['properties'];
+      if (properties is Map) {
+        for (final entry in properties.entries) {
+          if (value.containsKey(entry.key) && entry.value is Map) {
+            if (!matchesSchema(asMap(entry.value), value[entry.key])) {
+              return false;
+            }
+          }
+        }
+      }
+    }
+
+    if (value is List) {
+      final items = schema['items'];
+      if (items is Map) {
+        for (final item in value) {
+          if (!matchesSchema(asMap(items), item)) return false;
+        }
+      }
+    }
+    return true;
+  }
 }
