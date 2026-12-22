@@ -34,7 +34,7 @@ OpenNote 不是「聊天框旁边放一个笔记列表」。
   <img src="docs/images/workspace-agent.png" alt="OpenNote 笔记工作区：分类、搜索、Markdown 预览" width="100%">
 </p>
 
-#### OpenNote 3.2 有全新的 Agent Harness 内核，让 Cici 在真实的工作区里 检索、引用、整理和执行。问答模式只读、逐段引用、深入追问、反向提问；Agent 模式可以动手改笔记、建任务、调工具。
+#### OpenNote 3.3 有全新的 Agent Harness 内核，让 Cici 在真实的工作区里 检索、引用、整理和执行。问答模式只读、逐段引用、深入追问、反向提问；Agent 模式可以动手改笔记、建任务、调工具。
 #### 全新设计的UI，精致美观，引入沉浸式Agent模式，让注意力只集中在和Agent对话上，剩下了一切都交给Agent。
 #### 灵活的扩展能力，技能中心、插件系统，自己动手定义技能与插件。
 

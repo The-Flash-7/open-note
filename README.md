@@ -34,7 +34,7 @@ OpenNote is not a chat box bolted onto the side of a note list.
   <img src="docs/images/workspace-agent.png" alt="OpenNote notes workspace: categories, search, and Markdown preview" width="100%">
 </p>
 
-#### OpenNote 3.2 has a brand-new Agent Harness core that lets Cici retrieve, cite, organize, and execute in a real workspace. Ask mode is read-only, cites passage by passage, supports deep follow-up, and can question you in return; Agent mode can edit notes, create tasks, and call tools.
+#### OpenNote 3.3 has a brand-new Agent Harness core that lets Cici retrieve, cite, organize, and execute in a real workspace. Ask mode is read-only, cites passage by passage, supports deep follow-up, and can question you in return; Agent mode can edit notes, create tasks, and call tools.
 #### A newly designed, refined UI introduces immersive Agent mode, keeping your attention on the conversation while the Agent handles everything else.
 #### Flexible extensibility through the Skills Center and a plugin system—define your own skills and plugins.
 
