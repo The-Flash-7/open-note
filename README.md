@@ -38,17 +38,16 @@ OpenNote is not a chat box bolted onto the side of a note list.
 #### A newly designed, refined UI introduces immersive Agent mode, keeping your attention on the conversation while the Agent handles everything else.
 #### Flexible extensibility through the Skills Center and a plugin system—define your own skills and plugins.
 
-| Capability | What you get |
-|--------------|---------------|
-| **Notes workspace** | Markdown, plain text, and code formats; categories, tags, favorites, trash, full-text search, image attachments, and PDF export |
-| **Ask mode** | Read-only access to local notes; retrieval before answering, cited sources in every paragraph, and explicit gaps when there is no reliable basis; a learning tool with guided questions and deep follow-up, great for in-depth study |
-| **Agent mode** | Native tool calls, requirement contracts, context compaction, and multi-agent delegation; asks before high-risk operations |
-| **Local knowledge base** | FTS5 Chinese bigrams + local vectors + RRF fusion, with automatic fallback to full-text search when the engine is unavailable |
-| **Skills & extensions** | Agent Skills-compatible `SKILL.md` packages, ZIP import, tag filtering, plugins, and MCP |
-| **Automation** | Detects time commitments in notes and conversations to create tasks, reminders, and calendar events; supports schedule / event / keyword triggers |
-| **Audio/video to notes** | Link or local file → built-in whisper.cpp transcription (macOS Metal / optional CUDA on Windows) → AI-structured notes |
-| **Live transcription notes** | Live speech-to-text from the macOS menu bar using system Speech recognition → AI-structured notes |
-| **Desktop first** | Native builds for macOS / Windows / Linux |
+| Capability                       | What you get |
+|----------------------------------|---------------|
+| **📝 Notes workspace**           | Markdown, plain text, and code formats; categories, tags, favorites, trash, full-text search, image attachments, and PDF export |
+| **❓ Ask mode**                   | Read-only access to local notes; retrieval before answering, cited sources in every paragraph, and explicit gaps when there is no reliable basis; a learning tool with guided questions and deep follow-up, great for in-depth study |
+| **✨ Agent mode**                 | Native tool calls, requirement contracts, context compaction, and multi-agent delegation; asks before high-risk operations |
+| **📚 Local knowledge base**      | FTS5 Chinese bigrams + local vectors + RRF fusion, with automatic fallback to full-text search when the engine is unavailable |
+| **🧩 Skills & extensions**       | Agent Skills-compatible `SKILL.md` packages, ZIP import, tag filtering, plugins, and MCP |
+| **⚙️ Automation**                | Detects time commitments in notes and conversations to create tasks, reminders, and calendar events; supports schedule / event / keyword triggers |
+| **📼 Audio/video to notes**      | Link or local file → built-in whisper.cpp transcription (macOS Metal / optional CUDA on Windows) → AI-structured notes |
+| **🎙️ Live transcription notes** | Live speech-to-text from the macOS menu bar using system Speech recognition → AI-structured notes |
 
 ## Interface
 
