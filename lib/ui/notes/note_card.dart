@@ -3,6 +3,7 @@
 
 import 'package:flutter/material.dart' hide Text;
 import '../components/app_text.dart';
+import '../i18n/app_localizations.dart';
 
 import '../../domain/note.dart';
 import '../common/formats.dart';
@@ -132,7 +133,7 @@ class _NoteCardState extends State<NoteCard> {
                     Padding(
                       padding: const EdgeInsets.only(left: 4),
                       child: Tooltip(
-                        message: '再次点击收起笔记',
+                        message: context.tr('再次点击收起笔记'),
                         child: Icon(
                           Icons.unfold_less_rounded,
                           size: 13,

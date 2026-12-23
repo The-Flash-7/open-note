@@ -14,8 +14,41 @@ class AppLocalizations {
   static bool isEnglish(BuildContext context) =>
       Localizations.maybeLocaleOf(context)?.languageCode == 'en';
 
-  static String translate(BuildContext context, String source) {
-    if (source.isEmpty || !isEnglish(context)) return source;
+  static String translate(BuildContext context, String source) =>
+      translateForLanguage(
+        Localizations.maybeLocaleOf(context)?.languageCode,
+        source,
+      );
+
+  static const Map<String, String> _navigationEn = {"自动化": "Auto"};
+
+  /// Sidebar labels that need a shorter English wording than the page title.
+  ///
+  /// The navigation tile is only 52 px wide, so "Automations" overflows it by a
+  /// couple of pixels. Keep the full translation everywhere else and use the
+  /// compact "Auto" label only in the navigation rail.
+  static String translateNavigationLabel(BuildContext context, String source) =>
+      translateNavigationLabelForLanguage(
+        Localizations.maybeLocaleOf(context)?.languageCode,
+        source,
+      );
+
+  static String translateNavigationLabelForLanguage(
+    String? languageCode,
+    String source,
+  ) {
+    if (languageCode == 'en') {
+      final compact = _navigationEn[source];
+      if (compact != null) return compact;
+    }
+    return translateForLanguage(languageCode, source);
+  }
+
+  /// Like [translate], for callers outside the widget tree. The menu-bar tray
+  /// and its secondary panel engine do not share the main window's locale, so
+  /// they pass the persisted language code explicitly.
+  static String translateForLanguage(String? languageCode, String source) {
+    if (source.isEmpty || languageCode != 'en') return source;
     final exact = _en[source];
     if (exact != null) return exact;
     final running = _runningStatus.firstMatch(source);
@@ -832,11 +865,710 @@ class AppLocalizations {
         "OpenNote puts notes, retrieval, memory, tasks and automation behind an auditable Agent Harness. Models operate on local data through native tool calls. High-risk actions need your approval.",
     "OpenNote 需要一个大模型服务来驱动 Cici。你可以使用云端 API，也可以在本地运行 Ollama。配置大约需要 1 分钟。":
         "OpenNote needs an LLM to power Cici. Use a cloud API or run Ollama locally. Setup takes about a minute.",
+    "还没有配置 AI 服务。选择一个常见模板，或添加自定义服务商。":
+        "No AI provider configured yet. Choose a common preset or add a custom provider.",
+    "添加自定义服务商": "Add custom provider",
+    "开机自动启动": "Launch at login",
+    "登录系统后在后台静默启动，不弹出窗口，让任务提醒和自动化按时运行；关闭后，OpenNote 未运行时这些功能会失效。":
+        "Start silently in the background after you log in without opening a window, so reminders and automations can run on time. When this is off, they won't run while OpenNote isn't open.",
+    "新建笔记默认格式": "Default format for new notes",
+    "点击「新建笔记」或按 ⌘N 时使用。纯文本不会把输入的符号当成格式；":
+        "Used when you click “New note” or press ⌘N. Plain text keeps symbols literal;",
+    "已有笔记保持原格式。": "existing notes keep their format.",
+    "已开启开机自启": "Launch at login enabled",
+    "已关闭开机自启": "Launch at login disabled",
+    "开机自启设置失败，请检查系统权限或应用所在位置":
+        "Couldn't update launch at login. Check system permissions or the app's location.",
+    "混合检索（BM25 + 向量）": "Hybrid search (BM25 + vectors)",
+    "关闭后只用关键词检索；开启时会先按相关度过滤并重排":
+        "Off: keyword search only. On: filter and rerank results by relevance.",
+    "最多引用片段数": "Max cited passages",
+    "正在启动本地引擎…首次启动可能需要十几秒。":
+        "Starting the local engine… the first launch may take a few seconds.",
+    "本地引擎运行中 · 嵌入模型未安装，当前使用全文检索。":
+        "Local engine running · embedding model not installed; using full-text search.",
+    "语义检索已关闭，不会启动本地引擎。":
+        "Semantic search is off; the local engine won't start.",
+    "本地引擎未运行：将自动降级为全文检索。":
+        "Local engine isn't running; falling back to full-text search.",
+    "启动引擎": "Start engine",
+    "新模型已下载，正在切换并重建向量…":
+        "New model downloaded. Switching and rebuilding vectors…",
+    "模型已下载，正在重启本地引擎…": "Model downloaded. Restarting the local engine…",
+    "模型已安装；启用语义检索后会使用本地向量。":
+        "Model installed. Local vectors will be used when semantic search is enabled.",
+    "模型已安装，但本地引擎启动失败，请稍后重试。":
+        "Model installed, but the local engine failed to start. Try again later.",
+    "已切换模型，正在后台重建全部向量索引…":
+        "Model switched. Rebuilding all vector indexes in the background…",
+    "本地嵌入模型已就绪。": "Local embedding model is ready.",
+    "删除本地嵌入模型？": "Delete the local embedding model?",
+    "删除后本地向量检索会降级为全文检索；已经生成的向量不会被自动清理。":
+        "Local vector search will fall back to full-text search. Existing vectors won't be removed automatically.",
+    "已删除本地嵌入模型，检索将使用全文索引。":
+        "Local embedding model deleted. Search will use the full-text index.",
+    "系统提醒不可用": "System reminders unavailable",
+    "已授权系统提醒": "System reminders allowed",
+    "系统提醒被拒绝": "System reminders denied",
+    "尚未授权系统提醒": "System reminders not authorized",
+    "当前平台会把提醒导出为 .ics 文件，或在应用内提示。":
+        "This platform exports reminders as .ics files or shows in-app alerts.",
+    "带时间的任务会同时写入系统「提醒事项」，到点由系统通知你。":
+        "Scheduled tasks are also added to the system Reminders app, and the system notifies you when they're due.",
+    "任务仍会保存在应用内。你可以在「系统设置 › 隐私与安全性 › 提醒事项」中重新允许 OpenNote。":
+        "Tasks stay in the app. You can allow OpenNote again in System Settings › Privacy & Security › Reminders.",
+    "授权后，带时间的任务会同时写入系统「提醒事项」，关闭应用也不会漏掉。":
+        "Once allowed, scheduled tasks are also added to the system Reminders app and won't be missed when the app is closed.",
+    "授权": "Allow",
+    "系统设置": "System Settings",
+    "重新检查权限": "Check permissions again",
+    "已获得系统提醒权限": "System reminders access granted",
+    "未获得权限，可在系统设置中手动允许":
+        "Access not granted. You can allow it manually in System Settings.",
+    "默认识别语言": "Default transcription language",
+    "音视频和录音转笔记默认使用该语言；Whisper 支持 99 种语言。":
+        "Used by default for media and recording notes. Whisper supports 99 languages.",
+    "（无法确定下载目录）": "(Couldn't determine the Downloads folder)",
+    "导出位置": "Export location",
+    "下载目录（默认）": "Downloads (default)",
+    "自定义": "Custom",
+    "导出的 PDF、日历文件会直接写进这个文件夹；保存对话的 zip 时，系统面板也默认打开这里。":
+        "Exported PDFs and calendar files are written to this folder. The save dialog for chat zips also opens here.",
+    "选择文件夹": "Choose folder",
+    "无法打开这个文件夹": "Couldn't open this folder",
+    "打开文件夹": "Open folder",
+    "已恢复为「下载」目录": "Restored the Downloads folder",
+    "恢复默认": "Restore default",
+    "选择导出位置": "Choose export location",
+    "这个位置无法直接写入，请选择本地文件夹":
+        "This location isn't writable. Choose a local folder.",
+    "模型通过原生工具调用操作数据；高风险动作需要你的确认。":
+        "Models operate on data through native tool calls. High-risk actions need your approval.",
+    "跨平台 · 可扩展 · 开源许可 Apache-2.0":
+        "Cross-platform · Extensible · Apache-2.0 licensed",
+    "友情链接": "Links",
+    "官网": "Website",
+    "官方文档": "Documentation",
+    "下载失败，请重试。": "Download failed. Try again.",
+    "未安装。当前使用全文检索；选择版本后下载即可启用本地向量。":
+        "Not installed. Full-text search is in use; download a model version to enable local vectors.",
+    "重试": "Retry",
+    "下载并切换": "Download and switch",
+    "下载模型": "Download model",
+    "本地嵌入模型": "Local embedding model",
+    "模型版本": "Model version",
+    "正在重建向量索引…": "Rebuilding the vector index…",
+    "已选择": "Selected",
+    "检查更新": "Check for updates",
+    "已经是最新版本。": "You're on the latest version.",
+    "检查更新失败，请稍后重试。": "Couldn't check for updates. Try again later.",
+    "安装包已打开，按提示完成安装。":
+        "The installer is open. Follow the prompts to finish installing.",
+    "查看发布页": "View release page",
+    "日志目录尚未初始化": "Log folder isn't initialized yet",
+    "无法打开日志文件夹": "Couldn't open the log folder",
+    "诊断日志": "Diagnostic logs",
+    "跨平台错误记录 · 自动脱敏": "Cross-platform error log · redacted automatically",
+    "遇到崩溃、模型下载或转录失败时，导出日志并附在反馈里。":
+        "Export logs for feedback if you hit a crash, a model download failure or a transcription failure.",
+    "API Key、Token 和带密码的代理地址会自动隐藏。":
+        "API keys, tokens and proxy addresses containing passwords are hidden automatically.",
+    "打开日志文件夹": "Open log folder",
+    "正在导出…": "Exporting…",
+    "导出诊断日志": "Export diagnostic logs",
+    "未检查": "Not checked",
+    "检查中": "Checking",
+    "已下载": "Downloaded",
+    "失败": "Failed",
+    "未知": "Unknown",
+    "支持工具": "tool support",
+    "例如 deepseek-flash": "e.g. deepseek-flash",
+    "上下文上限": "Context limit",
+    "留空自动判断，可写 1M / 128k":
+        "Leave empty to detect automatically; e.g. 1M / 128k",
+    "配置与本地保存的 Key 将被删除；当前使用的服务商不能删除。":
+        "Its settings and locally saved key will be deleted. The active provider can't be deleted.",
+    "写点什么再保存吧": "Write something before saving.",
+    "保存失败": "Save failed",
+    "先记下来，稍后再整理。": "Jot it down now; sort it out later.",
+    "标题（可选）": "Title (optional)",
+    "灵感、片段、待办、突然想到的一句话…":
+        "An idea, a snippet, a to-do, anything that just came to mind…",
+    "⌘/Ctrl + Enter 保存": "⌘/Ctrl + Enter to save",
+    "识别语言": "Transcription language",
+    "选择文件或粘贴链接": "Choose a file or paste a link",
+    "无法开始转换": "Couldn't start the conversion",
+    "视频/音频链接": "Video/audio link",
+    "粘贴链接，支持 yt-dlp 可解析的站点": "Paste a link supported by yt-dlp",
+    "选择文件": "Choose file",
+    "支持常见音视频格式": "Supports common audio and video formats",
+    "笔记标题（可选）": "Note title (optional)",
+    "正在后台转换…": "Converting in the background…",
+    "开始转换": "Start conversion",
+    "转换在后台进行，完成后会发送系统通知。":
+        "Conversion runs in the background. You'll get a notification when it's done.",
+    "音视频笔记": "Media note",
+    "未录音": "Not recording",
+    "录音失败": "Recording failed",
+    "录音已保存，正在调用本地 whisper 转写并生成笔记…":
+        "Recording saved. Transcribing locally with Whisper and creating a note…",
+    "继续": "Resume",
+    "暂停": "Pause",
+    "停止并转写": "Stop and transcribe",
+    "开始录音": "Start recording",
+    "停止后会自动转写为笔记；退出面板不会中断录音。":
+        "Stopping automatically transcribes the recording into a note. Closing this panel won't stop the recording.",
+    "实时转录仅支持 macOS": "Live transcription is only available on macOS.",
+    "未开始": "Not started",
+    "本机离线识别 · macOS Speech": "Offline on-device recognition · macOS Speech",
+    "macOS Speech · 系统识别": "macOS Speech · system recognition",
+    "正在听…": "Listening…",
+    "点击开始，把麦克风里的声音实时转成文字。":
+        "Click Start to transcribe your microphone in real time.",
+    "临时结果只写入临时文件，停止时再统一整理成笔记。":
+        "Partial text goes to a temporary file and is turned into a note when you stop.",
+    "停止并生成笔记": "Stop and create note",
+    "开始实时转录": "Start live transcription",
+    "随手记": "Quick capture",
+    "录音转笔记": "Recording to note",
+    "实时转录": "Live transcription",
+    "正在启动麦克风…": "Starting microphone…",
+    "录音中": "Recording",
+    "已暂停": "Paused",
+    "正在保存录音…": "Saving recording…",
+    "正在转写…": "Transcribing…",
+    "正在启动系统语音识别…": "Starting system speech recognition…",
+    "正在实时转录": "Transcribing live",
+    "正在结束转录…": "Finishing transcription…",
+    "正在整理成笔记…": "Creating note…",
+    "实时转录失败": "Live transcription failed",
+    "准备开始…": "Getting ready…",
+    "正在下载音频…": "Downloading audio…",
+    "正在准备音频…": "Preparing audio…",
+    "转换失败": "Conversion failed",
+    "已有转换任务正在进行，请等它完成":
+        "Another conversion is already running. Wait for it to finish.",
+    "请选择文件或粘贴链接": "Choose a file or paste a link",
+    "打开 OpenNote": "Open OpenNote",
+    "退出 OpenNote": "Quit OpenNote",
+    "实时转录笔记（macOS）": "Live transcription notes (macOS)",
+    "实时转录中": "Transcribing live",
+    "无法打开浮动窗口": "Couldn't open the floating window",
+    "请稍后重试，或从主界面使用该功能。":
+        "Try again later, or use this feature from the main window.",
+    "录音已暂停": "Recording paused",
+    "Ctrl + Enter 保存": "Ctrl + Enter to save",
+    "操作失败": "Operation failed",
+    "录音已保存，正在转写并生成笔记…": "Recording saved. Transcribing and creating a note…",
+    "导入文档为笔记": "Import documents as notes",
+    "导入文档": "Import document",
+    "选择要导入的文档": "Choose documents to import",
+    "支持 PDF、Word、TXT、Markdown、HTML、PPTX":
+        "Supports PDF, Word, TXT, Markdown, HTML, PPTX",
+    "PDF / DOCX 会尽量保留标题、段落、列表和表格，原始文件保存在附件里；PDF / PPTX 使用本地解析引擎；扫描版 PDF 没有文字层，需要先做 OCR。旧版 .doc / RTF 依赖系统里已安装的文本转换工具。":
+        "PDF / DOCX keep headings, paragraphs, lists and tables where possible, with the original file stored as an attachment. PDF / PPTX use the local parsing engine. Scanned PDFs without a text layer need OCR first. Legacy .doc / RTF files rely on a text conversion tool installed on the system.",
+    "可以一次选择多个文件；导入过程不会修改原文件。":
+        "You can select multiple files at once. Importing never modifies the originals.",
+    "继续导入": "Import more",
+    "正在收尾…": "Finishing up…",
+    "文档": "document",
+    "把可复用的领域工作流交给 Cici；技能包可附带 .py/.sh/.js 脚本，运行脚本需开启本地命令执行":
+        "Give Cici reusable domain workflows. Skill packages can include .py/.sh/.js scripts; running scripts requires local command execution.",
+    "全部标签": "All tags",
+    "脚本由 Agent 在技能目录内执行，每次运行都会请求确认；请先在设置中开启本地命令执行。":
+        "Scripts run inside the skill folder via the Agent, with approval for every run. Enable local command execution in Settings first.",
+    "标签（可选）": "Tags (optional)",
+    "用逗号分隔，例如 周报, 写作, 团队": "Separate with commas, e.g. weekly, writing, team",
+    "查找重复": "Find duplicates",
+    "查重需要嵌入模型，请先在 设置 → 检索 中启用":
+        "Duplicate detection needs an embedding model. Enable it in Settings → Retrieval first.",
+    "嵌入模型还没就绪，请等本地引擎启动后再试":
+        "The embedding model isn't ready yet. Wait for the local engine to start and try again.",
+    "没有发现重复记忆": "No duplicate memories found.",
+    "合并失败，请重试": "Merge failed. Try again.",
+    "模型暂不可用，已保留去重拼接稿":
+        "The model is unavailable, so the de-duplicated draft was kept.",
+    "查找重复记忆": "Find duplicate memories",
+    "这些记忆说的是同一件事，只是措辞不同。先「重写」把重复表述合成一段，再选一条保留合并，其余会被归档。":
+        "These memories say the same thing in different words. Rewrite first to combine them, then choose one to keep when merging; the rest will be archived.",
+    "稍后处理": "Later",
+    "重写": "Rewrite",
+    "合并这组": "Merge group",
+    "合并后的内容": "Merged content",
+    "检查中…": "Checking…",
+    "重新检查": "Check again",
+    "检测中…": "Detecting…",
+    "CUDA 加速": "CUDA acceleration",
+    "驱动过旧 · 需 527.41 以上": "Driver too old · 527.41 or newer required",
+    "已下载 · 未启用": "Downloaded · disabled",
+    "从文件…": "From file…",
+    "移除": "Remove",
+    "下载": "Download",
+    "从文件导入模型": "Import model from file",
+    "支持 ggml 模型文件，需与所选模型档位一致":
+        "Supports GGML model files matching the selected tier",
+    "时长未知": "Duration unknown",
+    "自动化已更新": "Automation updated",
+    "自动化执行失败，可在运行记录里查看原因": "Automation failed. Open the run log to see why.",
+    "每次执行的时间、耗时与结果；只保留最近 20 次。":
+        "When each run happened, how long it took and its result. Only the latest 20 runs are kept.",
+    "还没有运行记录": "No runs yet",
+    "运行记录": "Run history",
+    "运行中": "Running",
+    "成功": "Succeeded",
+    "执行中": "Running",
+    "展开完整日志": "Show full log",
+    "编辑自动化": "Edit automation",
+    "修改名称、指令、时间与通知方式；运行记录会保留。":
+        "Change the name, instruction, schedule and notifications. Run history is kept.",
+    "触发方式由原来的设置决定，编辑不会改变它。":
+        "The trigger type is kept from the original automation and can't be changed here.",
+    "完成后": "When done",
+    "静默执行": "Run silently",
+    "不弹系统通知，只记录到运行日志": "No system notification; record it in the run log only",
+    "显示通知": "Show notification",
+    "完成时发一条系统通知": "Send a system notification when it finishes",
+    "默认静默；创建后可以在卡片右侧的「编辑」里随时修改。":
+        "Silent by default. You can change this anytime from Edit on the card.",
+    "更新": "Update",
+    "下次运行：未安排": "Next run: not scheduled",
+    "完成后不弹系统通知": "No system notification when finished",
+    "完成后显示系统通知": "Show a system notification when finished",
+    "退出多选": "Exit selection",
+    "多选": "Select",
+    "取消全选": "Deselect all",
+    "全选": "Select all",
+    "恢复所选": "Restore selected",
+    "永久删除所选": "Permanently delete selected",
+    "取消收藏所选": "Unfavorite selected",
+    "收藏所选": "Favorite selected",
+    "取消置顶所选": "Unpin selected",
+    "置顶所选": "Pin selected",
+    "移动所选到分类": "Move selected to category",
+    "删除所选": "Delete selected",
+    "永久删除所选笔记？": "Permanently delete selected notes?",
+    "删除所选笔记？": "Delete selected notes?",
+    "移入回收站": "Move to trash",
+    "移动到分类": "Move to category",
+    "所选笔记会统一移动到目标分类。":
+        "Selected notes will all be moved to the destination category.",
+    "正在运行…": "Running…",
+    "待运行": "Waiting",
+    "运行日志": "Run log",
+    "高精度 FP16": "High precision FP16",
+    "均衡 INT8": "Balanced INT8",
+    "轻量 Q4": "Lightweight Q4",
+    "OpenNote 把笔记、检索、记忆、任务与自动化交给一个可审计的 Agent Harness。模型通过原生工具调用操作数据；高风险动作需要你的确认。":
+        "OpenNote puts notes, retrieval, memory, tasks and automation behind an auditable Agent Harness. Models operate on data through native tool calls. High-risk actions need your approval.",
+    "没有找到可用的麦克风。请连接麦克风或蓝牙耳机，或在「系统设置 › 声音 › 输入」中选择设备后重试。":
+        "No microphone found. Connect a microphone or Bluetooth headset, or choose an input device in System Settings › Sound › Input.",
+    "没有麦克风权限。请在「系统设置 › 隐私与安全性 › 麦克风」中允许 OpenNote 后重试。":
+        "OpenNote doesn't have microphone access. Allow it in System Settings › Privacy & Security › Microphone, then try again.",
+    "麦克风正被其他应用占用。请关闭正在使用麦克风的应用后重试。":
+        "Another app is using the microphone. Close it and try again.",
+    "当前麦克风不支持可用的录音格式。请换一个输入设备后重试。":
+        "This microphone doesn't support an available recording format. Choose another input device and try again.",
+    "无法启动录音。请检查麦克风是否已连接，然后在「系统设置 › 声音 › 输入」中选择输入设备后重试。":
+        "Couldn't start recording. Make sure the microphone is connected, then choose an input device in System Settings › Sound › Input.",
+    "暂停录音失败，请重试。": "Couldn't pause recording. Try again.",
+    "继续录音失败。请检查麦克风是否仍然连接，然后重试。":
+        "Couldn't resume recording. Check that the microphone is still connected and try again.",
+    "录音文件没有生成，请重试。": "The recording file wasn't created. Try again.",
+    "保存录音失败，请重试；如果反复失败，请检查磁盘空间。":
+        "Couldn't save the recording. Try again; if it keeps failing, check available disk space.",
+    "当前系统没有可用的 Speech 服务。": "No Speech service is available on this system.",
+    "无法启动系统语音识别": "Couldn't start system speech recognition",
+    "系统语音识别中断": "System speech recognition stopped unexpectedly",
+    "系统语音识别没有返回文本": "System speech recognition returned no text",
+    "没有识别到语音，未生成笔记。": "No speech was recognized, so no note was created.",
+    "已有转换任务正在进行": "Another conversion is already running",
+    "请稍后重试": "Try again later",
+    "用户取消": "Cancelled by user",
+    "网络音视频": "Online media",
+    "本地文件": "Local file",
+    "麦克风录音": "Microphone recording",
+    "麦克风 · macOS Speech": "Microphone · macOS Speech",
+    "录音（退出时保存）": "Recording (saved on exit)",
+    "实时转录（退出时保存）": "Live transcript (saved on exit)",
+    "> 退出 OpenNote 时保存的录音文件。可稍后用「音视频转笔记」重新转写。":
+        "> Recording saved when you quit OpenNote. You can transcribe it later with Media to note.",
+    "正在压缩上下文，完成后再发送":
+        "Compacting context. Your message will be sent when it finishes.",
+    "压缩会话上下文：保真摘要较早的对话，保留最近的消息":
+        "Compact the conversation: summarize earlier messages faithfully and keep recent ones.",
+    "当前没有可压缩的内容": "There's nothing to compact yet.",
+    "这篇笔记已被删除": "This note was deleted.",
+    "导出对话": "Export conversation",
+    "导出为 zip": "Export as zip",
+    "没有匹配的命令或技能": "No matching commands or skills",
+    "命令与技能 · ↑↓ 选择 · Enter 执行 · Esc 关闭":
+        "Commands & skills · ↑↓ select · Enter run · Esc close",
+    "已复制": "Copied",
+    "复制": "Copy",
+    "文件": "File",
+    "在访达中显示": "Reveal in Finder",
+    "已压缩较早的历史对话，摘要已保存":
+        "Earlier messages were compacted and the summary was saved.",
+    "读取对话": "Reading conversation",
+    "未知原因": "Unknown reason",
+    "准备中": "Preparing",
+    "压缩完成后会自动发送你刚才的消息":
+        "Your message will be sent automatically when compaction finishes.",
+    "压缩期间发送的消息会排队，完成后自动发出":
+        "Messages sent while compacting are queued and sent when it finishes.",
+    "命中率按相邻两次请求共享的前缀计算；新会话首轮没有可比对象，显示 —。":
+        "Hit rate is based on the shared prefix of two consecutive requests. The first request of a new conversation has nothing to compare, so it shows —.",
+    "上限来自模型声明或「设置 → AI 服务 → 上下文上限」，可在那里改。":
+        "The limit comes from the model declaration or Settings → AI services → Context limit, where you can change it.",
+    "再次点击收起笔记": "Click again to collapse the note",
+    "子分类会一并删除。请选择如何处理其中的笔记；":
+        "Subcategories will also be deleted. Choose what to do with the notes;",
+    "选择删除时笔记会先移入回收站，仍可恢复。":
+        "if you choose to delete them, the notes are moved to the trash and can still be restored.",
+    "删除后无法恢复分类，笔记本身不受影响。":
+        "Deleting the category can't be undone. The notes themselves are unaffected.",
+    "保留这些笔记，只删除分类；笔记会变成“未分类”，不会移入回收站。":
+        "Keep these notes and delete only the category. The notes become uncategorized and are not moved to the trash.",
+    "重命名": "Rename",
+    "生成保真摘要": "Generating faithful summary",
+    "写入摘要": "Writing summary",
+    "点击「新建笔记」或按 ⌘N 时使用。纯文本不会把输入的符号当成格式；已有笔记保持原格式。":
+        "Used when you click “New note” or press ⌘N. Plain text keeps symbols literal; existing notes keep their format.",
+    "遇到崩溃、模型下载或转录失败时，导出日志并附在反馈里。API Key、Token 和带密码的代理地址会自动隐藏。":
+        "Export logs for feedback if you hit a crash, a model download failure or a transcription failure. API keys, tokens and proxy addresses containing passwords are hidden automatically.",
   };
 
   static final RegExp _runningStatus = RegExp(r'^正在(.+)…$');
 
   static final List<_Rule> _rules = [
+    _Rule(
+      RegExp(r'^已压缩 (\d+) 条历史对话（约 (.+) tokens）$'),
+      (m) =>
+          'Compacted ${m[1]} earlier ${m[1] == '1' ? 'message' : 'messages'} (about ${m[2]} tokens)',
+    ),
+    _Rule(
+      RegExp(r'^(\d+) 字 · 更新于 (.+)$'),
+      (m) => '${m[1]} words · updated ${m[2]}',
+    ),
+    _Rule(
+      RegExp(r'^包含 (\d+) 个子分类$'),
+      (m) =>
+          'includes ${m[1]} ${m[1] == '1' ? 'subcategory' : 'subcategories'}',
+    ),
+    _Rule(
+      RegExp(r'^共 (\d+) 篇笔记$'),
+      (m) => '${m[1]} ${m[1] == '1' ? 'note' : 'notes'} total',
+    ),
+    _Rule(RegExp(r'^压缩失败：(.+)$'), (m) => 'Compaction failed: ${m[1]}'),
+    _Rule(RegExp(r'^导出失败：(.+)$'), (m) => 'Export failed: ${m[1]}'),
+    _Rule(RegExp(r'^插入图片失败：(.+)$'), (m) => 'Failed to insert image: ${m[1]}'),
+    _Rule(RegExp(r'^打不开这个文件：(.+)$'), (m) => "Couldn't open this file: ${m[1]}"),
+    _Rule(RegExp(r'^找不到这个文件：(.+)$'), (m) => "Couldn't find this file: ${m[1]}"),
+    _Rule(RegExp(r'^点击打开\n(.+)$'), (m) => 'Click to open\n${m[1]}'),
+    _Rule(
+      RegExp(r'^已更新 (\d+) 条长期记忆$'),
+      (m) => 'Updated ${m[1]} long-term ${m[1] == '1' ? 'memory' : 'memories'}',
+    ),
+    _Rule(
+      RegExp(r'^已导出 (\d+) 条消息到 (.+)$'),
+      (m) =>
+          'Exported ${m[1]} ${m[1] == '1' ? 'message' : 'messages'} to ${m[2]}',
+    ),
+    _Rule(
+      RegExp(r'^(.+)在回收站里，可在列表里恢复$'),
+      (m) => '${m[1]} is in the trash. Restore it from the list.',
+    ),
+    _Rule(
+      RegExp(r'^已添加到任务，并导出日历文件$'),
+      (_) => 'Added to tasks and exported a calendar file',
+    ),
+    _Rule(
+      RegExp(r'^已添加到任务，并写入系统(日历|提醒)$'),
+      (m) =>
+          'Added to tasks and saved to system ${m[1] == '日历' ? 'calendar' : 'reminders'}',
+    ),
+    _Rule(
+      RegExp(r'^已添加到任务，但系统(日历|提醒)未写入：(.+)$'),
+      (m) =>
+          "Added to tasks, but couldn't write to system ${m[1] == '日历' ? 'calendar' : 'reminders'}: ${m[2]}",
+    ),
+    _Rule(
+      RegExp(r'^上下文 (.+) / (.+)（(.+)%，估算）$'),
+      (m) => 'Context ${m[1]} / ${m[2]} (${m[3]}%, estimated)',
+    ),
+    _Rule(RegExp(r'^会话累计 (.+) tokens$'), (m) => 'Session total ${m[1]} tokens'),
+    _Rule(RegExp(r'^缓存命中率 (.+)$'), (m) => 'Cache hit rate ${m[1]}'),
+    _Rule(
+      RegExp(r'^上次请求 (.+) tokens，命中 (.+)$'),
+      (m) => 'Last request ${m[1]} tokens · ${m[2]} cached',
+    ),
+    _Rule(RegExp(r'^上次请求 (.+) tokens$'), (m) => 'Last request ${m[1]} tokens'),
+    _Rule(RegExp(r'^模型 (.+)$'), (m) => 'Model ${m[1]}'),
+    _Rule(
+      RegExp(r'^正在压缩上下文 · (.+) · 已用 (\d+) 秒$'),
+      (m) => 'Compacting context · ${_en[m[1]] ?? m[1]} · ${m[2]}s elapsed',
+    ),
+    _Rule(
+      RegExp(r'^正在压缩上下文 · (.+)$'),
+      (m) => 'Compacting context · ${_en[m[1]] ?? m[1]}',
+    ),
+    _Rule(
+      RegExp(r'^已压缩 (\d+) 条历史对话$'),
+      (m) =>
+          'Compacted ${m[1]} earlier ${m[1] == '1' ? 'message' : 'messages'}',
+    ),
+    _Rule(RegExp(r'^（约 (.+) tokens）$'), (m) => '(about ${m[1]} tokens)'),
+    _Rule(RegExp(r'^保存失败：(.+)$'), (m) => 'Save failed: ${m[1]}'),
+    _Rule(RegExp(r'^未知操作：(.+)$'), (m) => 'Unknown action: ${m[1]}'),
+    _Rule(
+      RegExp(r'^无法创建临时转录文件：(.+)$'),
+      (m) => "Couldn't create the temporary transcript file: ${m[1]}",
+    ),
+    _Rule(
+      RegExp(r'^结束实时转录失败：(.+)$'),
+      (m) => 'Failed to finish live transcription: ${m[1]}',
+    ),
+    _Rule(
+      RegExp(r'^整理实时转录失败：(.+)$'),
+      (m) => 'Failed to turn the live transcript into a note: ${m[1]}',
+    ),
+    _Rule(
+      RegExp(r'^《(.+)》已保存到 OpenNote$'),
+      (m) => '“${m[1]}” was saved to OpenNote.',
+    ),
+    _Rule(
+      RegExp(r'^录音笔记 (.+)（(WAV|M4A)）$'),
+      (m) => 'Recording note ${m[1]} (${m[2]})',
+    ),
+    _Rule(
+      RegExp(r'^实时转录 (\d{4}-\d{2}-\d{2} \d{2}:\d{2})$'),
+      (m) => 'Live transcript ${m[1]}',
+    ),
+    _Rule(RegExp(r'^加载失败：(.+)$'), (m) => 'Failed to load: ${m[1]}'),
+    _Rule(RegExp(r'^已选 (\d+) 篇$'), (m) => '${m[1]} selected'),
+    _Rule(
+      RegExp(r'^已收藏 (\d+) 篇笔记$'),
+      (m) => 'Favorited ${m[1]} ${m[1] == '1' ? 'note' : 'notes'}',
+    ),
+    _Rule(
+      RegExp(r'^已取消收藏 (\d+) 篇笔记$'),
+      (m) => 'Removed ${m[1]} ${m[1] == '1' ? 'note' : 'notes'} from favorites',
+    ),
+    _Rule(
+      RegExp(r'^已置顶 (\d+) 篇笔记$'),
+      (m) => 'Pinned ${m[1]} ${m[1] == '1' ? 'note' : 'notes'}',
+    ),
+    _Rule(
+      RegExp(r'^已取消置顶 (\d+) 篇笔记$'),
+      (m) => 'Unpinned ${m[1]} ${m[1] == '1' ? 'note' : 'notes'}',
+    ),
+    _Rule(
+      RegExp(r'^(\d+) 篇笔记将被永久删除，无法恢复。$'),
+      (m) =>
+          '${m[1]} notes will be permanently deleted. This can\'t be undone.',
+    ),
+    _Rule(
+      RegExp(r'^(\d+) 篇笔记将被移入回收站，可以随时恢复。$'),
+      (m) =>
+          '${m[1]} notes will be moved to the trash. You can restore them anytime.',
+    ),
+    _Rule(
+      RegExp(r'^已永久删除 (\d+) 篇笔记$'),
+      (m) => 'Permanently deleted ${m[1]} ${m[1] == '1' ? 'note' : 'notes'}',
+    ),
+    _Rule(
+      RegExp(r'^已移入回收站 (\d+) 篇笔记$'),
+      (m) => 'Moved ${m[1]} ${m[1] == '1' ? 'note' : 'notes'} to trash',
+    ),
+    _Rule(
+      RegExp(r'^已恢复 (\d+) 篇笔记$'),
+      (m) => 'Restored ${m[1]} ${m[1] == '1' ? 'note' : 'notes'}',
+    ),
+    _Rule(
+      RegExp(r'^已取消 (\d+) 篇笔记的分类$'),
+      (m) =>
+          'Removed the category from ${m[1]} ${m[1] == '1' ? 'note' : 'notes'}',
+    ),
+    _Rule(
+      RegExp(r'^已移动 (\d+) 篇笔记$'),
+      (m) => 'Moved ${m[1]} ${m[1] == '1' ? 'note' : 'notes'}',
+    ),
+    _Rule(RegExp(r'^运行记录 · (.+)$'), (m) => 'Run history · ${m[1]}'),
+    _Rule(RegExp(r'^事件：(.+)$'), (m) => 'Event: ${m[1]}'),
+    _Rule(RegExp(r'^关键词：(.+)$'), (m) => 'Keywords: ${m[1]}'),
+    _Rule(
+      RegExp(r'^下次运行：(.+?) · 已运行 (\d+) 次 · 上次用时 (\d+(?:\.\d+)?) 秒$'),
+      (m) =>
+          'Next run: ${m[1] == '未安排' ? 'not scheduled' : m[1]} · ran ${m[2]} times · last took ${m[3]}s',
+    ),
+    _Rule(
+      RegExp(r'^下次运行：(.+?) · 已运行 (\d+) 次 · 上次用时 (\d+) 分 (\d+) 秒$'),
+      (m) =>
+          'Next run: ${m[1] == '未安排' ? 'not scheduled' : m[1]} · ran ${m[2]} times · last took ${m[3]}m ${m[4]}s',
+    ),
+    _Rule(
+      RegExp(r'^下次运行：(.+?) · 已运行 (\d+) 次$'),
+      (m) =>
+          'Next run: ${m[1] == '未安排' ? 'not scheduled' : m[1]} · ran ${m[2]} times',
+    ),
+    _Rule(RegExp(r'^每天 (.+)$'), (m) => 'Daily ${m[1]}'),
+    _Rule(
+      RegExp(r'^每周 (.+)$'),
+      (m) =>
+          'Weekly ${m[1]!.replaceAll('MO', 'Mon').replaceAll('TU', 'Tue').replaceAll('WE', 'Wed').replaceAll('TH', 'Thu').replaceAll('FR', 'Fri').replaceAll('SA', 'Sat').replaceAll('SU', 'Sun')}',
+    ),
+    _Rule(RegExp(r'^用时 (\d+(?:\.\d+)?) 秒$'), (m) => 'Took ${m[1]}s'),
+    _Rule(RegExp(r'^用时 (\d+) 分 (\d+) 秒$'), (m) => 'Took ${m[1]}m ${m[2]}s'),
+    _Rule(RegExp(r'^(\d+(?:\.\d+)?) 秒$'), (m) => '${m[1]}s'),
+    _Rule(RegExp(r'^(\d+) 分 (\d+) 秒$'), (m) => '${m[1]}m ${m[2]}s'),
+    _Rule(RegExp(r'^识别失败：(.+)$'), (m) => 'Recognition failed: ${m[1]}'),
+    _Rule(RegExp(r'^工具安装失败：(.+)$'), (m) => 'Tool installation failed: ${m[1]}'),
+    _Rule(
+      RegExp(r'^CUDA 加速包安装失败：(.+)$'),
+      (m) => 'CUDA package installation failed: ${m[1]}',
+    ),
+    _Rule(
+      RegExp(r'^CUDA 加速包操作失败：(.+)$'),
+      (m) => 'CUDA package operation failed: ${m[1]}',
+    ),
+    _Rule(
+      RegExp(r'^whisper\.cpp 更新失败：(.+)$'),
+      (m) => 'whisper.cpp update failed: ${m[1]}',
+    ),
+    _Rule(RegExp(r'^模型导入失败：(.+)$'), (m) => 'Model import failed: ${m[1]}'),
+    _Rule(RegExp(r'^已导入 (.+) 模型$'), (m) => 'Imported ${m[1]} model'),
+    _Rule(
+      RegExp(r'^内置 whisper\.cpp (.*) 可更新（当前 (.+)）$'),
+      (m) => 'Bundled whisper.cpp ${m[1]} update available (current ${m[2]})',
+    ),
+    _Rule(RegExp(r'^已启用 · (.+)$'), (m) => 'Enabled · ${m[1]}'),
+    _Rule(RegExp(r'^未下载 · (.+)$'), (m) => 'Not downloaded · ${m[1]}'),
+    _Rule(
+      RegExp(r'^(\d+) 字 · (.+)$'),
+      (m) => '${m[1]} words · ${_en[m[2]] ?? m[2]}',
+    ),
+    _Rule(RegExp(r'^安装失败：(.+)$'), (m) => 'Installation failed: ${m[1]}'),
+    _Rule(RegExp(r'^创建失败：(.+)$'), (m) => "Couldn't create: ${m[1]}"),
+    _Rule(
+      RegExp(r'^已合并 (\d+) 条记忆$'),
+      (m) => 'Merged ${m[1]} ${m[1] == '1' ? 'memory' : 'memories'}',
+    ),
+    _Rule(
+      RegExp(r'^已合并 (\d+) 组重复记忆$'),
+      (m) => 'Merged ${m[1]} duplicate ${m[1] == '1' ? 'group' : 'groups'}',
+    ),
+    _Rule(
+      RegExp(r'^已重写 (\d+) 组，(\d+) 组失败$'),
+      (m) => 'Rewrote ${m[1]} groups; ${m[2]} failed',
+    ),
+    _Rule(RegExp(r'^已重写 (\d+) 组$'), (m) => 'Rewrote ${m[1]} groups'),
+    _Rule(RegExp(r'^重写中 (\d+)/(\d+)$'), (m) => 'Rewriting ${m[1]}/${m[2]}'),
+    _Rule(RegExp(r'^全部重写（(\d+) 组）$'), (m) => 'Rewrite all (${m[1]} groups)'),
+    _Rule(RegExp(r'^全部合并（(\d+) 组）$'), (m) => 'Merge all (${m[1]} groups)'),
+    _Rule(
+      RegExp(r'^(\d+) 条 · 点击行选择保留项$'),
+      (m) =>
+          '${m[1]} ${m[1] == '1' ? 'item' : 'items'} · click a row to choose what to keep',
+    ),
+    _Rule(
+      RegExp(r'^正在导入 (\d+)/(\d+)(?: · (.+))?$'),
+      (m) => m[3] == null || m[3]!.isEmpty
+          ? 'Importing ${m[1]}/${m[2]}'
+          : 'Importing ${m[1]}/${m[2]} · ${m[3]}',
+    ),
+    _Rule(
+      RegExp(r'^已导入 (\d+) 篇(?: · (\d+) 篇失败)?$'),
+      (m) => m[2] == null || m[2]!.isEmpty
+          ? 'Imported ${m[1]} ${m[1] == '1' ? 'note' : 'notes'}'
+          : 'Imported ${m[1]} ${m[1] == '1' ? 'note' : 'notes'} · ${m[2]} failed',
+    ),
+    _Rule(RegExp(r'^正在解析 (.+)$'), (m) => 'Parsing ${m[1]}'),
+    _Rule(
+      RegExp(r'^无法打开文件选择器：(.+)$'),
+      (m) => "Couldn't open the file picker: ${m[1]}",
+    ),
+    _Rule(
+      RegExp(r'^(.+) · 上下文 (.+) · 支持工具$'),
+      (m) => '${m[1]} · ${m[2]} context · tool support',
+    ),
+    _Rule(
+      RegExp(r'^已更新模型列表，共 (\d+) 个可用模型$'),
+      (m) => 'Model list updated: ${m[1]} models available',
+    ),
+    _Rule(
+      RegExp(r'^模型列表中已经有 (.+)$'),
+      (m) => '${m[1]} is already in the model list',
+    ),
+    _Rule(
+      RegExp(r'^模型列表中已经有 (.+)$'),
+      (m) => '${m[1]} is already in the model list',
+    ),
+    _Rule(RegExp(r'^当前按 (.+) 预算$'), (m) => 'Budgeting for ${m[1]}'),
+    _Rule(RegExp(r'^删除「(.+)」？$'), (m) => 'Delete “${m[1]}”?'),
+    _Rule(RegExp(r'^(.+)\n上下文 (.+)$'), (m) => '${m[1]}\nContext ${m[2]}'),
+    _Rule(RegExp(r'^连接失败：(.+)$'), (m) => 'Connection failed: ${m[1]}'),
+    _Rule(RegExp(r'^拉取模型失败：(.+)$'), (m) => 'Failed to fetch models: ${m[1]}'),
+    _Rule(
+      RegExp(r'^(.+) · 上下文 (.+) · (原生工具调用|不支持工具)$'),
+      (m) =>
+          '${m[1]} · ${m[2]} context · ${m[3] == '原生工具调用' ? 'native tool calling' : 'no tool support'}',
+    ),
+    _Rule(
+      RegExp(r'^(.+) 已在列表中，展开即可修改。$'),
+      (m) => '${m[1]} is already in the list. Expand it to edit.',
+    ),
+    _Rule(
+      RegExp(r'^已添加 (.+)，展开填写 API Key。$'),
+      (m) => 'Added ${m[1]}. Expand it to enter your API key.',
+    ),
+    _Rule(RegExp(r'^正在下载 (.+)…$'), (m) => 'Downloading ${m[1]}…'),
+    _Rule(
+      RegExp(r'^(.+) 已就绪，约 (\d+) MB。$'),
+      (m) => '${_en[m[1]] ?? m[1]} is ready (about ${m[2]} MB).',
+    ),
+    _Rule(
+      RegExp(r'^当前生效：(.+)（约 (\d+) MB）。已选择 (.+)（约 (\d+) MB），下载并切换后会重建向量索引。$'),
+      (m) =>
+          'Active: ${_en[m[1]] ?? m[1]} (about ${m[2]} MB). Selected ${_en[m[3]] ?? m[3]} (about ${m[4]} MB); downloading and switching will rebuild the vector index.',
+    ),
+    _Rule(
+      RegExp(r'^当前生效：(.+)（约 (\d+) MB）。$'),
+      (m) => 'Active: ${_en[m[1]] ?? m[1]} (about ${m[2]} MB).',
+    ),
+    _Rule(
+      RegExp(r'^已选择 (.+)（约 (\d+) MB），$'),
+      (m) => 'Selected ${_en[m[1]] ?? m[1]} (about ${m[2]} MB),',
+    ),
+    _Rule(
+      RegExp(r'^下载并切换后会重建向量索引。$'),
+      (_) => 'Downloading and switching will rebuild the vector index.',
+    ),
+    _Rule(
+      RegExp(r'^导出位置已改为 (.+)$'),
+      (m) => 'Export location changed to ${m[1]}',
+    ),
+    _Rule(RegExp(r'^无法打开 (.+)$'), (m) => "Couldn't open ${m[1]}"),
+    _Rule(RegExp(r'^当前版本 (.+)$'), (m) => 'Current version ${m[1]}'),
+    _Rule(RegExp(r'^发现 v(.+)$'), (m) => 'v${m[1]} available'),
+    _Rule(RegExp(r'^保存位置：(.+)$'), (m) => 'Saved to: ${m[1]}'),
+    _Rule(
+      RegExp(r'^诊断日志已导出：(.+)$'),
+      (m) => 'Diagnostic logs exported: ${m[1]}',
+    ),
+    _Rule(
+      RegExp(r'^导出诊断日志失败：(.+)$'),
+      (m) => 'Failed to export diagnostic logs: ${m[1]}',
+    ),
+    _Rule(RegExp(r'^当前日志：(.+)$'), (m) => 'Current log: ${m[1]}'),
+    _Rule(RegExp(r'^正在下载(.*)$'), (m) => 'Downloading${m[1]}'),
+    _Rule(
+      RegExp(r'^下载中 (\d+)% · (.+) / (.+) MB(.*)$'),
+      (m) => 'Downloading ${m[1]}% · ${m[2]} / ${m[3]} MB${m[4]}',
+    ),
+    _Rule(
+      RegExp(r'^累计 (.+) tokens · (\d+) 次运行$'),
+      (m) => '${m[1]} tokens · ${m[2]} runs total',
+    ),
     _Rule(
       RegExp(r'^只读模式访问你的 (\d+) 篇笔记，\n先引用原文，再陪你把它讲透。$'),
       (m) =>

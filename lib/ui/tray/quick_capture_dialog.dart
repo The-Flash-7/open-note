@@ -1,9 +1,11 @@
 // Copyright (c) 2026 litongshuai
 // SPDX-License-Identifier: Apache-2.0
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 
+import '../components/app_text.dart';
+import '../i18n/app_localizations.dart';
 import '../theme/app_palette.dart';
 
 /// In-window quick capture for Windows.
@@ -141,8 +143,8 @@ class _QuickCaptureDialogState extends State<_QuickCaptureDialog> {
                 TextField(
                   controller: _title,
                   textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    hintText: '标题（可选）',
+                  decoration: InputDecoration(
+                    hintText: context.tr('标题（可选）'),
                     isDense: true,
                   ),
                 ),
@@ -153,8 +155,8 @@ class _QuickCaptureDialogState extends State<_QuickCaptureDialog> {
                   minLines: 4,
                   maxLines: 7,
                   textAlignVertical: TextAlignVertical.top,
-                  decoration: const InputDecoration(
-                    hintText: '灵感、片段、待办、突然想到的一句话…',
+                  decoration: InputDecoration(
+                    hintText: context.tr('灵感、片段、待办、突然想到的一句话…'),
                     alignLabelWithHint: true,
                   ),
                 ),

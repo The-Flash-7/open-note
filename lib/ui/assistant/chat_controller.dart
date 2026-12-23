@@ -58,6 +58,21 @@ String runStatusLabelFor(Iterable<LiveToolCall> tools) {
   return '正在处理…';
 }
 
+/// Whether the answer tail should show its three-dot waiting indicator.
+///
+/// Live tool calls stay in the list after they finish so their cards remain
+/// visible. Only a tool that is still running shows its own progress, so a
+/// completed tool must not hide the dots while the model prepares its next
+/// turn or final answer.
+bool shouldShowTypingDots({
+  required bool streaming,
+  required String streamingText,
+  required Iterable<LiveToolCall> liveTools,
+}) {
+  if (!streaming || streamingText.isNotEmpty) return false;
+  return !liveTools.any((tool) => tool.isRunning);
+}
+
 class PendingApproval {
   PendingApproval({required this.request, required this.completer});
 
@@ -531,7 +546,13 @@ class ChatController extends ChangeNotifier {
             _notifyNow();
             break;
           case AssistantTurnStarted():
-            _thinkingText = '';
+            // The previous turn's reasoning belongs to that turn. Clear it as
+            // soon as a new turn starts so the tail cannot keep showing
+            // "已思考" while the model is actually working again.
+            if (_thinkingText.isNotEmpty) {
+              _thinkingText = '';
+              _notifyNow();
+            }
             break;
           case TextDelta():
             _streamingText += event.text;

@@ -8,6 +8,7 @@ import '../../app/app_scope.dart';
 import '../../app/app_state.dart';
 import '../../services/document_import_service.dart';
 import '../components/app_text.dart';
+import '../i18n/app_localizations.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_tokens.dart';
 
@@ -52,7 +53,7 @@ class _DocumentImportDialogState extends State<_DocumentImportDialog> {
       picked = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: documentImportExtensions,
-        dialogTitle: '选择要导入的文档',
+        dialogTitle: context.tr('选择要导入的文档'),
       );
     } catch (error) {
       if (mounted) {
@@ -186,7 +187,7 @@ class _DocumentImportDialogState extends State<_DocumentImportDialog> {
                         ? null
                         : () => Navigator.of(context).maybePop(),
                     icon: const Icon(Icons.close_rounded, size: 18),
-                    tooltip: '关闭',
+                    tooltip: context.tr('关闭'),
                   ),
                 ],
               ),

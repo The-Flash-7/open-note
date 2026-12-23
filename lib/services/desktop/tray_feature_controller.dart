@@ -15,6 +15,7 @@ import '../../core/platform_info.dart';
 import '../../domain/note.dart';
 import '../../domain/transcription_language.dart';
 import '../../services/media/media_tool_manager.dart';
+import '../../ui/i18n/app_localizations.dart';
 import 'live_speech_controller.dart';
 import 'panel_protocol.dart';
 import 'quick_panel_manager.dart';
@@ -81,6 +82,11 @@ class TrayFeatureController {
 
   late final RecordingController recording;
   late final LiveSpeechController speech;
+
+  String _t(String source) => AppLocalizations.translateForLanguage(
+    services.settings.settings.locale,
+    source,
+  );
   QuickPanelManager? _panel;
   TrayMediaTask? _mediaTask;
   CancellationToken? _mediaToken;
@@ -411,8 +417,8 @@ class TrayFeatureController {
       }
       _push('snapshot', snapshot());
       await services.system.notify(
-        title: '笔记已生成',
-        body: '《${result.title}》已保存到 OpenNote',
+        title: _t('笔记已生成'),
+        body: _t('《${result.title}》已保存到 OpenNote'),
       );
     } catch (error, stack) {
       if (token.isCancelled || error is OperationCancelledException) {
@@ -431,8 +437,8 @@ class TrayFeatureController {
           ..message = '转换失败'
           ..error = '$error';
         await services.system.notify(
-          title: '转换失败',
-          body: task.error ?? '请稍后重试',
+          title: _t('转换失败'),
+          body: task.error == null ? _t('请稍后重试') : _t(task.error!),
         );
       }
       _push('snapshot', snapshot());
@@ -490,8 +496,8 @@ class TrayFeatureController {
       formatMode: services.settings.settings.mediaFormatMode,
     );
     await services.system.notify(
-      title: '笔记已生成',
-      body: '《${result.title}》已保存到 OpenNote',
+      title: _t('笔记已生成'),
+      body: _t('《${result.title}》已保存到 OpenNote'),
     );
     // LiveSpeechController deletes the temp file after this callback returns.
     _push('snapshot', snapshot());

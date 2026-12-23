@@ -4,9 +4,11 @@
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../../domain/transcription_language.dart';
+import '../components/app_text.dart';
+import '../i18n/app_localizations.dart';
 import '../theme/app_palette.dart';
 
 typedef InlinePanelCall =
@@ -99,10 +101,10 @@ class _LanguagePicker extends StatelessWidget {
       initialValue: normalized,
       isExpanded: true,
       menuMaxHeight: 280,
-      decoration: const InputDecoration(
-        labelText: '识别语言',
+      decoration: InputDecoration(
+        labelText: context.tr('识别语言'),
         isDense: true,
-        prefixIcon: Icon(Icons.translate_rounded, size: 18),
+        prefixIcon: const Icon(Icons.translate_rounded, size: 18),
       ),
       items: [
         for (final language in transcriptionLanguages)
@@ -233,10 +235,10 @@ class _MediaImportDialogState extends State<_MediaImportDialog> {
           TextField(
             controller: _url,
             enabled: _path == null,
-            decoration: const InputDecoration(
-              labelText: '视频/音频链接',
-              hintText: '粘贴链接，支持 yt-dlp 可解析的站点',
-              prefixIcon: Icon(Icons.link_rounded, size: 18),
+            decoration: InputDecoration(
+              labelText: context.tr('视频/音频链接'),
+              hintText: context.tr('粘贴链接，支持 yt-dlp 可解析的站点'),
+              prefixIcon: const Icon(Icons.link_rounded, size: 18),
             ),
           ),
           const SizedBox(height: 10),
@@ -271,8 +273,8 @@ class _MediaImportDialogState extends State<_MediaImportDialog> {
           const SizedBox(height: 10),
           TextField(
             controller: _title,
-            decoration: const InputDecoration(
-              labelText: '笔记标题（可选）',
+            decoration: InputDecoration(
+              labelText: context.tr('笔记标题（可选）'),
               isDense: true,
             ),
           ),

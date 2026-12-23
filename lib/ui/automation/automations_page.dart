@@ -639,7 +639,7 @@ class _NotifyChip extends StatelessWidget {
     final palette = context.palette;
     final silent = mode == AutomationNotifyMode.silent;
     return Tooltip(
-      message: silent ? '完成后不弹系统通知' : '完成后显示系统通知',
+      message: context.tr(silent ? '完成后不弹系统通知' : '完成后显示系统通知'),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

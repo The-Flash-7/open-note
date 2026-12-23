@@ -223,6 +223,53 @@ void main() {
     });
   });
 
+  group('assistant typing indicator', () {
+    LiveToolCall tool({String status = 'running'}) => LiveToolCall(
+      id: 't',
+      name: 'notes_read',
+      label: '读取笔记',
+      status: status,
+    );
+
+    test('stays visible after a tool completes until answer text starts', () {
+      expect(
+        shouldShowTypingDots(
+          streaming: true,
+          streamingText: '',
+          liveTools: [tool(status: 'ok')],
+        ),
+        isTrue,
+      );
+      expect(
+        shouldShowTypingDots(
+          streaming: true,
+          streamingText: '',
+          liveTools: [
+            tool(status: 'ok'),
+            tool(status: 'running'),
+          ],
+        ),
+        isFalse,
+      );
+      expect(
+        shouldShowTypingDots(
+          streaming: true,
+          streamingText: '正在整理笔记',
+          liveTools: [tool(status: 'ok')],
+        ),
+        isFalse,
+      );
+      expect(
+        shouldShowTypingDots(
+          streaming: false,
+          streamingText: '',
+          liveTools: [tool(status: 'ok')],
+        ),
+        isFalse,
+      );
+    });
+  });
+
   group('citation chips', () {
     testWidgets('hover card lists the passages and opens the note on click', (
       tester,

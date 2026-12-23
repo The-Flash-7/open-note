@@ -6,6 +6,7 @@ import 'package:flutter/material.dart' hide Text;
 import '../../domain/category.dart';
 import '../components/app_dialog.dart';
 import '../components/app_text.dart';
+import '../i18n/app_localizations.dart';
 import '../components/app_toast.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_tokens.dart';
@@ -226,14 +227,24 @@ class _CategoryManagerBody extends StatelessWidget {
     final impact = await notes.categoryImpact(category.id);
     if (!context.mounted) return;
     final details = <String>[];
-    if (impact.hasChildren) details.add('包含 ${impact.childCount} 个子分类');
-    if (impact.hasNotes) details.add('共 ${impact.noteCount} 篇笔记');
+    if (impact.hasChildren) {
+      details.add(context.tr('包含 ${impact.childCount} 个子分类'));
+    }
+    if (impact.hasNotes) {
+      details.add(context.tr('共 ${impact.noteCount} 篇笔记'));
+    }
+    final detailText = details.isEmpty
+        ? ''
+        : context.isEnglish
+        ? ' (${details.join(', ')})'
+        : '（${details.join('，')}）';
+    final subject = context.isEnglish
+        ? '“${category.name}”$detailText.'
+        : '「${category.name}」$detailText。';
     final message = impact.hasNotes
-        ? '「${category.name}」${details.isEmpty ? '' : '（${details.join('，')}）'}。'
-              '子分类会一并删除。请选择如何处理其中的笔记；'
-              '选择删除时笔记会先移入回收站，仍可恢复。'
-        : '「${category.name}」${details.isEmpty ? '' : '（${details.join('，')}）'}。'
-              '删除后无法恢复分类，笔记本身不受影响。';
+        ? '$subject${context.tr('子分类会一并删除。请选择如何处理其中的笔记；')}'
+              '${context.tr('选择删除时笔记会先移入回收站，仍可恢复。')}'
+        : '$subject${context.tr('删除后无法恢复分类，笔记本身不受影响。')}';
 
     CategoryDeleteStrategy? strategy;
     if (!impact.hasNotes) {
@@ -258,7 +269,7 @@ class _CategoryManagerBody extends StatelessWidget {
             child: const Text('取消'),
           ),
           Tooltip(
-            message: '保留这些笔记，只删除分类；笔记会变成“未分类”，不会移入回收站。',
+            message: context.tr('保留这些笔记，只删除分类；笔记会变成“未分类”，不会移入回收站。'),
             child: TextButton(
               onPressed: () => Navigator.of(
                 context,

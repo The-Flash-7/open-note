@@ -183,7 +183,7 @@ class _MessageCopyButtonState extends State<_MessageCopyButton> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: Tooltip(
-        message: _copied ? '已复制' : '复制',
+        message: context.tr(_copied ? '已复制' : '复制'),
         waitDuration: const Duration(milliseconds: 500),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -436,7 +436,7 @@ class _ArtifactChip extends StatelessWidget {
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: Tooltip(
-        message: '点击打开\n${artifact.path ?? ''}',
+        message: context.tr('点击打开\n${artifact.path ?? ''}'),
         waitDuration: const Duration(milliseconds: 500),
         child: Container(
           decoration: BoxDecoration(
@@ -475,7 +475,7 @@ class _ArtifactChip extends StatelessWidget {
                 ),
               ),
               Tooltip(
-                message: '在访达中显示',
+                message: context.tr('在访达中显示'),
                 waitDuration: const Duration(milliseconds: 500),
                 child: InkWell(
                   onTap: () => _reveal(context),

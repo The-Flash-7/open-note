@@ -3,6 +3,7 @@
 
 import 'package:flutter/material.dart' hide Text;
 import '../components/app_text.dart';
+import '../i18n/app_localizations.dart';
 
 import '../../ai/ai_client.dart';
 import '../../ai/provider.dart';
@@ -511,8 +512,8 @@ class _ProviderCardState extends State<ProviderCard> {
                           controller: _newModel,
                           style: Theme.of(context).textTheme.bodySmall,
                           onSubmitted: (_) => _addManualModel(),
-                          decoration: const InputDecoration(
-                            hintText: '手动添加模型 ID，例如 deepseek-flash',
+                          decoration: InputDecoration(
+                            hintText: context.tr('手动添加模型 ID，例如 deepseek-flash'),
                             isDense: true,
                           ),
                         ),
@@ -530,9 +531,9 @@ class _ProviderCardState extends State<ProviderCard> {
                     obscureText: !_showKey,
                     style: Theme.of(context).textTheme.bodySmall,
                     decoration: InputDecoration(
-                      labelText: 'API Key',
+                      labelText: context.tr('API Key'),
                       hintText: widget.provider.protocol == AiProtocol.ollama
-                          ? '本地 Ollama 可留空'
+                          ? context.tr('本地 Ollama 可留空')
                           : 'sk-…',
                       suffixIcon: IconButton(
                         onPressed: () => setState(() => _showKey = !_showKey),
@@ -602,7 +603,7 @@ class _ProviderCardState extends State<ProviderCard> {
     final selected = _model.text.trim() == model.id;
     final label = model.name ?? model.id;
     return Tooltip(
-      message: '${model.id}\n上下文 ${_windowLabel(model)}',
+      message: context.tr('${model.id}\n上下文 ${_windowLabel(model)}'),
       child: Container(
         decoration: BoxDecoration(
           color: selected ? palette.brandSoft : palette.surfaceSunken,
@@ -678,7 +679,10 @@ class _ProviderCardState extends State<ProviderCard> {
       controller: controller,
       style: Theme.of(context).textTheme.bodySmall,
       onChanged: onChanged,
-      decoration: InputDecoration(labelText: label, hintText: hint),
+      decoration: InputDecoration(
+        labelText: context.tr(label),
+        hintText: hint == null ? null : context.tr(hint),
+      ),
     );
   }
 }

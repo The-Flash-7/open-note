@@ -10,6 +10,7 @@ import 'package:tray_manager/tray_manager.dart';
 
 import '../../app/app_commands.dart';
 import '../../app/app_services.dart';
+import '../../ui/i18n/app_localizations.dart';
 import '../../core/logger.dart';
 import '../../core/platform_info.dart';
 import 'live_speech_controller.dart';
@@ -37,6 +38,8 @@ class TrayService with TrayListener {
   bool _quitting = false;
   bool _recordingActive = false;
   bool _speechActive = false;
+  bool _listeningToSettings = false;
+  String _locale = 'zh';
   bool _dotVisible = true;
   Timer? _indicatorTicker;
   _TrayActivity _iconActivity = _TrayActivity.idle;
@@ -61,10 +64,25 @@ class TrayService with TrayListener {
   static const _windowsRealtimeActiveIconAsset =
       'assets/images/tray/tray_realtime_active.ico';
 
+  String _t(String source) =>
+      AppLocalizations.translateForLanguage(_locale, source);
+
+  void _onSettingsChanged() {
+    final locale = services.settings.settings.locale;
+    if (locale == _locale) return;
+    _locale = locale;
+    if (!_initialized) return;
+    unawaited(_rebuildMenu());
+    _refreshIndicators();
+  }
+
   Future<void> init() async {
     if (!PlatformInfo.detect().isDesktop) return;
     try {
       trayManager.addListener(this);
+      _locale = services.settings.settings.locale;
+      services.settings.addListener(_onSettingsChanged);
+      _listeningToSettings = true;
       await _applyIcon(_TrayActivity.idle, showDot: false);
       await trayManager.setToolTip('OpenNote');
       await _rebuildMenu();
@@ -129,19 +147,20 @@ class TrayService with TrayListener {
 
   Future<void> _rebuildMenu() async {
     final items = <MenuItem>[
-      MenuItem(key: 'show', label: '打开 OpenNote'),
+      MenuItem(key: 'show', label: _t('打开 OpenNote')),
       MenuItem.separator(),
-      MenuItem(key: 'quick', label: '随手记'),
+      MenuItem(key: 'quick', label: _t('随手记')),
       // Windows and Linux open quick actions inside the main window, where the
-      // 音视频转笔记 button already lives; a duplicate tray entry only adds a
+      // Media to note button already lives; a duplicate tray entry only adds a
       // second path to the same dialog. macOS keeps the popover entry.
-      if (Platform.isMacOS) MenuItem(key: 'media', label: '音视频转笔记'),
-      MenuItem(key: 'recording', label: '录音转笔记'),
-      if (Platform.isMacOS) MenuItem(key: 'realtime', label: '实时转录笔记（macOS）'),
+      if (Platform.isMacOS) MenuItem(key: 'media', label: _t('音视频转笔记')),
+      MenuItem(key: 'recording', label: _t('录音转笔记')),
+      if (Platform.isMacOS)
+        MenuItem(key: 'realtime', label: _t('实时转录笔记（macOS）')),
       MenuItem.separator(),
       MenuItem(key: 'cici', label: 'Cici Agent'),
       MenuItem.separator(),
-      MenuItem(key: 'quit', label: '退出 OpenNote'),
+      MenuItem(key: 'quit', label: _t('退出 OpenNote')),
     ];
     await trayManager.setContextMenu(Menu(items: items));
   }
@@ -164,8 +183,8 @@ class TrayService with TrayListener {
         stackTrace: stack,
       );
       await services.system.notify(
-        title: '无法打开浮动窗口',
-        body: '请稍后重试，或从主界面使用该功能。',
+        title: _t('无法打开浮动窗口'),
+        body: _t('请稍后重试，或从主界面使用该功能。'),
       );
     }
   }
@@ -280,10 +299,10 @@ class TrayService with TrayListener {
     if (recording.isActive) {
       title = '${paused ? '❚❚ ' : ''}${_formatDuration(recording.elapsed)}';
       tooltip =
-          '${paused ? '录音已暂停' : '录音中'} ${_formatDuration(recording.elapsed)} · OpenNote';
+          '${_t(paused ? '录音已暂停' : '录音中')} ${_formatDuration(recording.elapsed)} · OpenNote';
     } else if (speech.isActive) {
       title = _formatDuration(speech.elapsed);
-      tooltip = '实时转录中 ${_formatDuration(speech.elapsed)} · OpenNote';
+      tooltip = '${_t('实时转录中')} ${_formatDuration(speech.elapsed)} · OpenNote';
     }
     unawaited(trayManager.setTitle(title).catchError((_) {}));
     unawaited(trayManager.setToolTip(tooltip).catchError((_) {}));
@@ -352,6 +371,10 @@ class TrayService with TrayListener {
 
   Future<void> dispose() async {
     _indicatorTicker?.cancel();
+    if (_listeningToSettings) {
+      services.settings.removeListener(_onSettingsChanged);
+      _listeningToSettings = false;
+    }
     if (!_initialized) return;
     trayManager.removeListener(this);
     try {

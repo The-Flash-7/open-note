@@ -1306,7 +1306,11 @@ class _AssistantPanelState extends State<AssistantPanel> {
             streaming: true,
             noteId: widget.appState.selectedNoteId,
           )
-        else if (chat.streaming && chat.liveTools.isEmpty)
+        else if (shouldShowTypingDots(
+          streaming: chat.streaming,
+          streamingText: chat.streamingText,
+          liveTools: chat.liveTools,
+        ))
           const Padding(
             padding: EdgeInsets.fromLTRB(40, 12, 20, 12),
             child: TypingDots(),
@@ -1706,7 +1710,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
       // default) instead of somewhere nobody expects.
       final target = AppScope.servicesOf(context).system.exportDirectory;
       final uri = await FilePicker.saveFile(
-        dialogTitle: '导出对话',
+        dialogTitle: context.tr('导出对话'),
         fileName: exporter.suggestFileName(conversation),
         initialDirectory: target != null && target.existsSync()
             ? target.path
@@ -2344,17 +2348,21 @@ class _TokenMeter extends StatelessWidget {
         ? usageTotals.lastPrompt
         : usage.promptTokens;
     final details = [
-      '上下文 ${Formats.tokens(used)} / ${Formats.tokens(contextWindow)}'
-          '（${percent.toStringAsFixed(percent < 10 ? 1 : 0)}%，估算）',
+      context.tr(
+        '上下文 ${Formats.tokens(used)} / ${Formats.tokens(contextWindow)}'
+        '（${percent.toStringAsFixed(percent < 10 ? 1 : 0)}%，估算）',
+      ),
       if (conversationTokens > 0)
-        '会话累计 ${Formats.tokens(conversationTokens)} tokens',
-      '缓存命中率 ${rate == null ? '—' : _percentText(rate)}',
+        context.tr('会话累计 ${Formats.tokens(conversationTokens)} tokens'),
+      context.tr('缓存命中率 ${rate == null ? '—' : _percentText(rate)}'),
       if (lastPrompt > 0)
-        '上次请求 ${Formats.tokens(lastPrompt)} tokens'
-            '${lastRate == null ? '' : '，命中 ${_percentText(lastRate)}'}',
-      if (model.isNotEmpty) '模型 $model',
-      '命中率按相邻两次请求共享的前缀计算；新会话首轮没有可比对象，显示 —。',
-      '上限来自模型声明或「设置 → AI 服务 → 上下文上限」，可在那里改。',
+        context.tr(
+          '上次请求 ${Formats.tokens(lastPrompt)} tokens'
+          '${lastRate == null ? '' : '，命中 ${_percentText(lastRate)}'}',
+        ),
+      if (model.isNotEmpty) context.tr('模型 $model'),
+      context.tr('命中率按相邻两次请求共享的前缀计算；新会话首轮没有可比对象，显示 —。'),
+      context.tr('上限来自模型声明或「设置 → AI 服务 → 上下文上限」，可在那里改。'),
     ].join('\n');
     return Tooltip(
       message: details,

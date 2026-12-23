@@ -1523,7 +1523,7 @@ class _SettingsPageState extends State<SettingsPage> {
     Uri? picked;
     try {
       picked = await FilePicker.pickDirectory(
-        dialogTitle: '选择导出位置',
+        dialogTitle: context.tr('选择导出位置'),
         initialDirectory: current?.path,
       );
     } catch (_) {
@@ -2216,10 +2216,8 @@ class _AboutUpdateCard extends StatelessWidget {
                   icon: Icons.error_outline_rounded,
                   color: context.palette.danger,
                   text:
-                      '${updates.error ?? '检查更新失败，请稍后重试。'}\n'
-                      '检查更新会先访问 OpenNote 更新服务，不可用时回落到 GitHub；'
-                      '如果当前网络访问不了，可以稍后再试。'
-                      '这不影响笔记、Cici 和本地引擎的正常使用。',
+                      '${context.tr(updates.error ?? '检查更新失败，请稍后重试。')}\n'
+                      '${context.tr('检查更新会先访问 OpenNote 更新服务，不可用时回落到 GitHub；如果当前网络访问不了，可以稍后再试。这不影响笔记、Cici 和本地引擎的正常使用。')}',
                 ),
               ],
               if (release != null) ...[

@@ -7,6 +7,7 @@ import '../components/update_prompt.dart';
 
 import '../../app/app_scope.dart';
 import '../../app/app_state.dart';
+import '../i18n/app_localizations.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_tokens.dart';
 
@@ -34,7 +35,10 @@ class AppNavRail extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 3),
               child: _NavButton(
                 icon: item.icon,
-                label: item.label,
+                label: AppLocalizations.translateNavigationLabel(
+                  context,
+                  item.label,
+                ),
                 selected: state.section == item.section,
                 onTap: () => state.setSection(item.section),
               ),
