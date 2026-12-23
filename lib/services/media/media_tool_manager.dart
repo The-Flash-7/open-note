@@ -1571,14 +1571,57 @@ class MediaToolManager {
           fraction: 0.02,
         ),
       );
-      await _download(
-        WhisperCuda.downloadUrl,
-        zip,
-        onProgress,
-        label: 'CUDA 加速包',
-        allowMirror: true,
-        validate: _looksLikeZip,
-      );
+      try {
+        await _download(
+          WhisperCuda.downloadUrl,
+          zip,
+          onProgress,
+          label: 'CUDA 加速包',
+          allowMirror: true,
+          validate: _looksLikeZip,
+        );
+      } catch (error) {
+        await _logWhisper('current CUDA pack unavailable: $error');
+        onProgress?.call(
+          const MediaProgress(
+            stage: 'cuda',
+            message: '正在查找可沿用的 CUDA 加速包…',
+            fraction: 0.02,
+          ),
+        );
+        final releases = await _getJsonList(
+          WhisperCuda.releasesApiUrl,
+          allowMirror: true,
+          logFailures: true,
+        );
+        if (releases == null) rethrow;
+        final fallback = WhisperCuda.findPackDownloadUrl(releases);
+        if (fallback == null) {
+          throw StateError(
+            '当前版本未发布 CUDA 加速包，也没有找到可沿用的历史版本；'
+            '请从历史 Release 下载后用“从文件…”安装',
+          );
+        }
+        if (fallback == WhisperCuda.downloadUrl) rethrow;
+        await _logWhisper('using previous CUDA pack: $fallback');
+        final part = File('${zip.path}.part');
+        if (part.existsSync()) await part.delete();
+        onProgress?.call(
+          const MediaProgress(
+            stage: 'cuda',
+            message: '正在下载上一版 CUDA 加速包…',
+            fraction: 0.02,
+          ),
+        );
+        await _download(
+          fallback,
+          zip,
+          onProgress,
+          label: 'CUDA 加速包',
+          allowMirror: true,
+          validate: _looksLikeZip,
+        );
+      }
       await _installCudaArchive(zip, onProgress: onProgress);
       AppLogger.instance.info(
         'media-tools',

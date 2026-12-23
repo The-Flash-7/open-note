@@ -189,7 +189,20 @@ test/         Flutter 测试
 
 `.github/workflows/build.yml` 包含：
 
-- push / PR：Flutter 分析、Flutter 测试、Python 包测试
-- tag（`v*`）或手动触发：构建本地引擎、Flutter Linux、Debian 包并发布 Linux artifact
+- push / PR：Flutter 分析、Flutter 测试、Python 引擎/包测试（含发布脚本测试）
+- tag（`v*`）：构建 Linux、macOS、Windows 安装包并创建 GitHub Release
+- 手动触发：可选是否构建 Windows CUDA 加速包（`build_cuda`）；未选 tag 时只产出 workflow artifact
 
-macOS / Windows 打包流水线暂未加入。
+Windows CUDA 加速包默认跳过，避免每次发布都重跑约 40 分钟的编译。只有在
+whisper.cpp / CUDA 版本、目标架构、编译参数、打包脚本或主程序调用方式变化后，
+才需要打开开关：
+
+- tag 发布：在仓库 Settings → Secrets and variables → Actions → Variables 中把
+  `BUILD_WINDOWS_CUDA` 设为 `true`，发布完成后改回 `false`
+- 手动运行：在 Run workflow 中勾选「同时构建 Windows CUDA 加速包」
+
+开关关闭时，`release` job 会从最近一个仍包含 CUDA 包的已发布 Release 取下载链接，
+写入 Release Note；客户端下载当前版本资产失败时也会回退到该历史资产，不需要复制
+700 MB 的 zip。如果找不到任何历史 CUDA 资产，发布会在创建 Release 前失败并提示打开开关。
+这段说明由 `scripts/release_cuda_note.py` 生成并放在自动说明前面；发布后如果手工
+替换 Release 正文，记得保留这一节。

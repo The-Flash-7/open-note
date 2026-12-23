@@ -26,6 +26,79 @@ void main() {
     );
   });
 
+  test('CUDA pack can be reused from the newest previous release', () {
+    const oldUrl =
+        'https://github.com/The-Flash-7/open-note/releases/download/'
+        'v3.3.0/OpenNote-v3.3.0-whisper-cuda-win-x64.zip';
+    final releases = <Map<String, Object?>>[
+      {
+        'tag_name': 'v3.3.1',
+        'draft': false,
+        'assets': [
+          {
+            'name': 'OpenNote-v3.3.1-windows_x86_64_setup.exe',
+            'browser_download_url':
+                'https://github.com/The-Flash-7/open-note/releases/download/'
+                'v3.3.1/OpenNote-v3.3.1-windows_x86_64_setup.exe',
+          },
+        ],
+      },
+      {
+        'tag_name': 'v3.3.0',
+        'draft': false,
+        'assets': [
+          {
+            'name': 'OpenNote-v3.3.0-whisper-cuda-win-x64.zip',
+            'browser_download_url': oldUrl,
+          },
+        ],
+      },
+    ];
+
+    expect(WhisperCuda.findPackDownloadUrl(releases), oldUrl);
+  });
+
+  test('draft and untrusted CUDA pack links are ignored', () {
+    final releases = <Map<String, Object?>>[
+      {
+        'tag_name': 'v3.3.2',
+        'draft': true,
+        'assets': [
+          {
+            'name': 'OpenNote-v3.3.2-whisper-cuda-win-x64.zip',
+            'browser_download_url':
+                'https://github.com/The-Flash-7/open-note/releases/download/'
+                'v3.3.2/OpenNote-v3.3.2-whisper-cuda-win-x64.zip',
+          },
+        ],
+      },
+      {
+        'tag_name': 'v3.3.1',
+        'draft': false,
+        'assets': [
+          {
+            'name': 'OpenNote-v3.3.1-whisper-cuda-win-x64.zip',
+            'browser_download_url': 'https://example.test/cuda.zip',
+          },
+        ],
+      },
+    ];
+
+    expect(WhisperCuda.findPackDownloadUrl(releases), isNull);
+  });
+
+  test('CUDA pack URLs can be built for a previous release', () {
+    expect(
+      WhisperCuda.packFileNameForVersion('3.3.0'),
+      'OpenNote-v3.3.0-whisper-cuda-win-x64.zip',
+    );
+    expect(
+      WhisperCuda.downloadUrlForVersion('3.3.0'),
+      'https://github.com/The-Flash-7/open-note/releases/download/'
+      'v3.3.0/OpenNote-v3.3.0-whisper-cuda-win-x64.zip',
+    );
+  });
+
   test('driver version decides whether CUDA 12 is usable', () {
     const modern = NvidiaGpu(
       name: 'NVIDIA GeForce RTX 4070',

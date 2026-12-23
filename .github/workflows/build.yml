@@ -6,9 +6,21 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      build_cuda:
+        description: '同时构建 Windows CUDA 加速包（仅在 CUDA 包需要更新时勾选）'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+
+env:
+  # The CUDA pack is only rebuilt when explicitly requested. For tag releases,
+  # set the repository variable BUILD_WINDOWS_CUDA to 'true' (and turn it back
+  # off afterwards). A manual workflow run can override it with build_cuda.
+  BUILD_WINDOWS_CUDA: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_cuda == true) || vars.BUILD_WINDOWS_CUDA == 'true' }}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -52,6 +64,9 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r engine/requirements.txt
           python -m unittest discover -s engine/tests -v
+
+      - name: Release tooling tests
+        run: python -m unittest discover -s scripts/tests -v
 
       - name: Python package tests
         run: |
@@ -220,6 +235,7 @@ jobs:
         run: ./scripts/build_whisper.ps1
 
       - name: Cache CUDA whisper build
+        if: env.BUILD_WINDOWS_CUDA == 'true'
         uses: actions/cache@v4
         with:
           path: .build/whisper-cuda
@@ -230,6 +246,7 @@ jobs:
           key: whisper-cuda-v1.9.6-cu12.4-61.75.86.89-ptx89
 
       - name: Install CUDA toolkit
+        if: env.BUILD_WINDOWS_CUDA == 'true'
         uses: Jimver/cuda-toolkit@v0.2.20
         with:
           cuda: '12.4.0'
@@ -245,6 +262,7 @@ jobs:
           use-github-cache: true
 
       - name: Verify CUDA toolkit
+        if: env.BUILD_WINDOWS_CUDA == 'true'
         shell: pwsh
         run: |
           $cuda = $env:CUDA_PATH
@@ -266,9 +284,11 @@ jobs:
           "CUDA_PATH=$cuda" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Setup MSVC environment
+        if: env.BUILD_WINDOWS_CUDA == 'true'
         uses: ilammy/msvc-dev-cmd@v1
 
       - name: Ensure Ninja
+        if: env.BUILD_WINDOWS_CUDA == 'true'
         shell: pwsh
         run: |
           if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
@@ -277,6 +297,7 @@ jobs:
           ninja --version
 
       - name: Build CUDA whisper pack
+        if: env.BUILD_WINDOWS_CUDA == 'true'
         shell: pwsh
         continue-on-error: true
         # Run the script as a child process: `*>&1` in-session would turn a
@@ -287,7 +308,7 @@ jobs:
           exit $LASTEXITCODE
 
       - name: Upload CUDA build log
-        if: always()
+        if: always() && env.BUILD_WINDOWS_CUDA == 'true'
         uses: actions/upload-artifact@v6
         with:
           name: cuda-build-log
@@ -311,6 +332,7 @@ jobs:
           retention-days: 7
 
       - name: Upload CUDA pack (optional)
+        if: env.BUILD_WINDOWS_CUDA == 'true'
         uses: actions/upload-artifact@v6
         with:
           name: OpenNote-windows-cuda
@@ -326,15 +348,28 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v5
+
       - name: Download desktop artifacts
         uses: actions/download-artifact@v7
         with:
           path: dist
           merge-multiple: true
 
+      - name: Prepare CUDA release note
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/release_cuda_note.py \
+            --repository "$GITHUB_REPOSITORY" \
+            --tag "$GITHUB_REF_NAME" \
+            --dist-dir dist \
+            --output release-cuda-note.md
+
       - name: Create release
         uses: softprops/action-gh-release@v3
         with:
           files: dist/OpenNote*
+          body_path: release-cuda-note.md
           generate_release_notes: true
           fail_on_unmatched_files: true

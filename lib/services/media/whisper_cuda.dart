@@ -37,12 +37,48 @@ class WhisperCuda {
 
   static const String assetVersionTag = 'whisper-cuda-win-x64';
 
-  static String get packFileName =>
-      'OpenNote-v${AppInfo.version}-$assetVersionTag.zip';
+  static const String releasesApiUrl =
+      'https://api.github.com/repos/The-Flash-7/open-note/releases?per_page=30';
 
-  static String get downloadUrl =>
+  static String packFileNameForVersion(String version) =>
+      'OpenNote-v$version-$assetVersionTag.zip';
+
+  static String downloadUrlForVersion(String version) =>
       'https://github.com/The-Flash-7/open-note/releases/download/'
-      'v${AppInfo.version}/$packFileName';
+      'v$version/${packFileNameForVersion(version)}';
+
+  static String get packFileName => packFileNameForVersion(AppInfo.version);
+
+  static String get downloadUrl => downloadUrlForVersion(AppInfo.version);
+
+  /// Finds the CUDA asset in the GitHub releases response, which is ordered
+  /// newest first. Releases without a pack are normal: a pack stays usable
+  /// across app releases until one of its build inputs changes.
+  static String? findPackDownloadUrl(Iterable<Map<String, Object?>> releases) {
+    for (final release in releases) {
+      if (release['draft'] == true) continue;
+      final assets = release['assets'];
+      if (assets is! List) continue;
+      for (final asset in assets) {
+        if (asset is! Map) continue;
+        final name = asset['name']?.toString() ?? '';
+        if (!name.startsWith('OpenNote-v') ||
+            !name.endsWith('-$assetVersionTag.zip')) {
+          continue;
+        }
+        final url = asset['browser_download_url']?.toString().trim() ?? '';
+        final uri = Uri.tryParse(url);
+        if (uri == null ||
+            uri.scheme != 'https' ||
+            uri.host != 'github.com' ||
+            !uri.path.startsWith('/The-Flash-7/open-note/releases/download/')) {
+          continue;
+        }
+        return url;
+      }
+    }
+    return null;
+  }
 
   /// Probes `nvidia-smi`, which ships with every NVIDIA display driver and is
   /// on PATH in a normal Windows install.
