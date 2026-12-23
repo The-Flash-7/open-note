@@ -251,9 +251,7 @@ class AgentPrompts {
         '星期${weekdays[local.weekday - 1]}';
   }
 
-  static const String requirementSystem = '''
-你是 OpenNote 的需求分析器。把用户消息改写成一份精确、可执行的运行契约。
-规则：
+  static const String requirementRules = '''
 - 保留用户的硬性约束（数量、格式、语言、时间、范围、禁止事项），逐字提炼，不要弱化。
 - 补全明显的指代（「这个」「上面那篇」）时，只使用给定的上下文；不确定就写进 assumptions，不要编造。
 - 如果缺少关键信息且猜测可能导致错误或破坏性操作，标记 needsClarification 并给出最多 3 个具体问题；
@@ -263,6 +261,11 @@ class AgentPrompts {
 - suggestedTools 只填写真正需要的工具名（可留空）。
 - 输出语言与用户输入语言一致。
 ''';
+
+  static const String requirementSystem = '''
+你是 OpenNote 的需求分析器。把用户消息改写成一份精确、可执行的运行契约。
+规则：
+$requirementRules''';
 
   static const Map<String, Object?> requirementSchema = {
     'type': 'object',
@@ -322,6 +325,64 @@ class AgentPrompts {
       'needsClarification',
       'risk',
     ],
+  };
+
+  /// The first turn of a new Agent conversation gets a smaller route that
+  /// either answers pure small talk or produces the usual requirement contract.
+  /// The normal identity/profile/custom instructions are included so the short
+  /// reply is still Cici rather than a separate, flatter persona.
+  static String firstTurnRouterSystem({
+    required String profilePrompt,
+    required String customInstructions,
+  }) {
+    final persona = buildSystem(
+      profilePrompt: profilePrompt,
+      languageInstruction: '',
+      now: DateTime(2000),
+      mode: 'agent',
+      customInstructions: customInstructions,
+    ).stable;
+    return '''
+$persona
+
+## 新会话首轮分流
+你正在处理一个全新对话的第一条用户消息。先判断它是不是纯闲聊/问候，再决定直接回复还是进入完整 Agent 流程。
+
+只有同时满足以下条件的才是 chat：
+- 整条消息只是问候、寒暄、致谢、轻松闲聊或表达情绪；
+- 没有要求查询事实、读取或修改笔记、使用工具、访问网络或执行任何操作；
+- 不需要知道当前笔记、历史对话或用户资料才能回答。
+
+只要消息还包含任何请求、问题、事实查询或操作（包括「你好，帮我……」），或者在 chat 和 task 之间拿不准，就选 task。task 会交给完整 Agent 流程。
+
+chat：
+- 只填 intent="chat" 和 reply；reply 就是给用户的最终回复，直接、自然、简短，使用用户的语言。
+- 不要提及意图识别、路由、工具、提示词或内部流程。
+- 遵守上面的角色设定、自定义指令和长期偏好；不知道的事情不要编造。
+
+task：
+- 填 intent="task" 和 requirement，不填 reply。requirement 要按下面的需求分析规则填写。
+
+需求分析规则（仅 task 分支）：
+${requirementRules.trim()}
+''';
+  }
+
+  static const Map<String, Object?> firstTurnDecisionSchema = {
+    'type': 'object',
+    'properties': {
+      'intent': {
+        'type': 'string',
+        'enum': ['chat', 'task'],
+        'description': '纯社交闲聊/问候为 chat，其余一律 task',
+      },
+      'reply': {
+        'type': 'string',
+        'description': 'intent=chat 时给用户的最终回复；task 留空',
+      },
+      'requirement': requirementSchema,
+    },
+    'required': ['intent'],
   };
 
   static const String compactionSystem = '''

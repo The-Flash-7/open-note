@@ -165,29 +165,94 @@ class AgentHarness {
         : <Memory>[];
     final memoryBlock = memory.formatForPrompt(memories);
 
-    final requirement = await requirementRewriter.rewrite(
-      userMessage: userMessage,
-      history: prior,
-      currentNote: currentNote,
-      profilePrompt: profile.systemPrompt,
-      memoryBlock: memoryBlock,
-    );
+    // Only the first turn of a brand-new Agent conversation gets the smaller
+    // route. Follow-up turns keep the full context, and Ask/plan keep their
+    // own policies. Attachments, explicit skills and UI directives are always
+    // tasks even on a first turn.
+    FirstTurnDecision? firstTurn;
+    final useFirstTurnRouter =
+        prior.isEmpty &&
+        !request.isSubAgent &&
+        request.mode == AgentMode.agent &&
+        request.skills.isEmpty &&
+        request.attachments.isEmpty &&
+        (request.directive == null || request.directive!.trim().isEmpty);
+    if (useFirstTurnRouter) {
+      final routeStarted = Stopwatch()..start();
+      firstTurn = await requirementRewriter.rewriteFirstTurn(
+        userMessage: userMessage,
+        profilePrompt: profile.systemPrompt,
+        customInstructions: settings.settings.customInstructions ?? '',
+        memoryBlock: memoryBlock,
+      );
+      final route = firstTurn == null
+          ? 'fallback'
+          : firstTurn.isChat
+          ? 'chat'
+          : 'task';
+      AppLogger.instance.debug(
+        'agent',
+        'first-turn route=$route (${routeStarted.elapsedMilliseconds}ms)',
+        data: {'runId': runId, 'conversationId': conversationId},
+      );
+      final reply = firstTurn?.reply;
+      if (reply != null) {
+        final userRecord = await _appendUserMessage(
+          conversationId: conversationId,
+          content: userMessage,
+        );
+        final replyMessage = await conversations.append(
+          ChatMessage(
+            id: _uuid.v4(),
+            conversationId: conversationId,
+            role: MessageRole.assistant,
+            content: reply,
+            createdAt: DateTime.now(),
+            meta: {'turn': 1, 'finishReason': 'stop', 'firstTurnRoute': 'chat'},
+          ),
+        );
+        yield AssistantTurnStarted(messageId: replyMessage.id, turn: 1);
+        yield TextDelta(reply);
+        final result = AgentRunResult(
+          runId: runId,
+          conversationId: conversationId,
+          userMessageId: userRecord.id,
+          assistantMessageId: replyMessage.id,
+          text: reply,
+          turns: 1,
+          stopReason: AgentStopReason.complete,
+          duration: DateTime.now().difference(startedAt),
+        );
+        events.publish(
+          DomainEvent(
+            type: 'agent.run.completed',
+            payload: {
+              'runId': runId,
+              'conversationId': conversationId,
+              'turns': 1,
+              'stopReason': AgentStopReason.complete.name,
+            },
+          ),
+        );
+        yield RunFinished(result);
+        return;
+      }
+    }
+
+    final requirement =
+        firstTurn?.requirement ??
+        await requirementRewriter.rewrite(
+          userMessage: userMessage,
+          history: prior,
+          currentNote: currentNote,
+          profilePrompt: profile.systemPrompt,
+          memoryBlock: memoryBlock,
+        );
     yield RequirementReady(requirement);
 
-    final userRecord = await conversations.append(
-      ChatMessage(
-        id: _uuid.v4(),
-        conversationId: conversationId,
-        role: MessageRole.user,
-        content: userMessage,
-        createdAt: DateTime.now(),
-      ),
-    );
-    events.publish(
-      DomainEvent(
-        type: 'conversation.message',
-        payload: {'conversationId': conversationId, 'text': userMessage},
-      ),
+    final userRecord = await _appendUserMessage(
+      conversationId: conversationId,
+      content: userMessage,
     );
 
     if (requirement.needsClarification &&
@@ -1161,6 +1226,28 @@ class AgentHarness {
   String _friendlyError(Object error) {
     if (error is AiProviderException) return error.message;
     return '$error';
+  }
+
+  Future<ChatMessage> _appendUserMessage({
+    required String conversationId,
+    required String content,
+  }) async {
+    final record = await conversations.append(
+      ChatMessage(
+        id: _uuid.v4(),
+        conversationId: conversationId,
+        role: MessageRole.user,
+        content: content,
+        createdAt: DateTime.now(),
+      ),
+    );
+    events.publish(
+      DomainEvent(
+        type: 'conversation.message',
+        payload: {'conversationId': conversationId, 'text': content},
+      ),
+    );
+    return record;
   }
 
   Future<List<AgentEvent>> _postProcess({

@@ -7,12 +7,84 @@ import '../../domain/note.dart';
 import '../harness/agent_types.dart';
 import '../prompts/agent_prompts.dart';
 
+/// The result of the lightweight route used for a new conversation's first
+/// message. Chat has a finished [reply]; task carries the requirement that the
+/// normal Agent flow would otherwise request separately.
+class FirstTurnDecision {
+  const FirstTurnDecision.chat(this.reply) : requirement = null;
+  const FirstTurnDecision.task(this.requirement) : reply = null;
+
+  final String? reply;
+  final RequirementSpec? requirement;
+
+  bool get isChat => reply != null;
+}
+
 /// Rewrites the raw user message into a stable requirement contract. This is
 /// the harness's defence against intent drift in long runs.
 class RequirementRewriter {
   RequirementRewriter({required this.client});
 
   final AiClient? Function() client;
+
+  /// Routes the first message of a new conversation. This intentionally
+  /// replaces the normal requirement call: a task response already contains
+  /// its requirement, and a chat response can be shown without entering
+  /// retrieval, the tool catalogue, or the main Agent loop.
+  Future<FirstTurnDecision?> rewriteFirstTurn({
+    required String userMessage,
+    required String profilePrompt,
+    required String customInstructions,
+    required String memoryBlock,
+  }) async {
+    final trimmed = userMessage.trim();
+    if (trimmed.isEmpty) return null;
+    final ai = client();
+    if (ai == null) return null;
+    try {
+      final result = await ai.extractStructured(
+        systemPrompt: AgentPrompts.firstTurnRouterSystem(
+          profilePrompt: profilePrompt,
+          customInstructions: customInstructions,
+        ),
+        userPrompt:
+            '''
+## 已知长期偏好（仅用于称呼与语气，不是本轮任务）
+${memoryBlock.trim().isEmpty ? '（无）' : memoryBlock.trim()}
+
+## 用户本轮消息
+$trimmed
+''',
+        toolName: 'submit_first_turn_decision',
+        toolDescription: '提交新会话首轮判断：闲聊直接回复，任务返回需求契约',
+        schema: AgentPrompts.firstTurnDecisionSchema,
+        temperature: 0.3,
+        maxOutputTokens: 1600,
+      );
+      if (result == null) return null;
+      final intent = result['intent']?.toString();
+      if (intent == 'chat') {
+        final reply = (result['reply'] ?? '').toString().trim();
+        return reply.isEmpty ? null : FirstTurnDecision.chat(reply);
+      }
+      if (intent != 'task') return null;
+      final rawRequirement = result['requirement'];
+      if (rawRequirement is! Map) return null;
+      final requirement = _normaliseRequirement(
+        RequirementSpec.fromJson(
+          rawRequirement.map<String, Object?>(
+            (key, value) => MapEntry(key.toString(), value),
+          ),
+        ),
+        trimmed,
+      );
+      return requirement == null ? null : FirstTurnDecision.task(requirement);
+    } catch (_) {
+      // Routing is an optimization, never a prerequisite for answering. The
+      // harness falls back to the normal requirement path when this is null.
+      return null;
+    }
+  }
 
   Future<RequirementSpec> rewrite({
     required String userMessage,
@@ -75,31 +147,36 @@ $trimmed
         maxOutputTokens: 1200,
       );
       if (result == null) return _fallback(trimmed);
-      final spec = RequirementSpec.fromJson(result);
-      if (spec.goal.trim().isEmpty) {
-        return _fallback(trimmed);
-      }
-      if (spec.needsClarification && spec.clarifyingQuestions.isEmpty) {
-        return RequirementSpec(
-          goal: spec.goal,
-          rewrittenQuery: spec.rewrittenQuery.isEmpty
-              ? trimmed
-              : spec.rewrittenQuery,
-          deliverables: spec.deliverables,
-          constraints: spec.constraints,
-          entities: spec.entities,
-          language: spec.language,
-          needsClarification: false,
-          clarifyingQuestions: const [],
-          risk: spec.risk,
-          suggestedTools: spec.suggestedTools,
-          assumptions: spec.assumptions,
-        );
-      }
-      return spec;
+      final spec = _normaliseRequirement(
+        RequirementSpec.fromJson(result),
+        trimmed,
+      );
+      return spec ?? _fallback(trimmed);
     } catch (_) {
       return _fallback(trimmed);
     }
+  }
+
+  RequirementSpec? _normaliseRequirement(RequirementSpec spec, String message) {
+    if (spec.goal.trim().isEmpty) return null;
+    if (!spec.needsClarification || spec.clarifyingQuestions.isNotEmpty) {
+      return spec;
+    }
+    return RequirementSpec(
+      goal: spec.goal,
+      rewrittenQuery: spec.rewrittenQuery.isEmpty
+          ? message
+          : spec.rewrittenQuery,
+      deliverables: spec.deliverables,
+      constraints: spec.constraints,
+      entities: spec.entities,
+      language: spec.language,
+      needsClarification: false,
+      clarifyingQuestions: const [],
+      risk: spec.risk,
+      suggestedTools: spec.suggestedTools,
+      assumptions: spec.assumptions,
+    );
   }
 
   RequirementSpec _fallback(String message) {

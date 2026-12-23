@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-3.3.1-12a86e">
+  <img alt="version" src="https://img.shields.io/badge/version-3.3.2-12a86e">
   <img alt="flutter" src="https://img.shields.io/badge/Flutter-3.41%2B-54c5f8?logo=flutter&logoColor=white">
   <img alt="python" src="https://img.shields.io/badge/Python-3.10%2B-3776ab?logo=python&logoColor=white">
   <img alt="cli and mcp" src="https://img.shields.io/badge/CLI%20%2F%20MCP-0.4.0-0b9d68">
@@ -349,13 +349,13 @@ For more detail on layers, protocols, and design trade-offs, see the official do
 
 | Component | Current version |
 |---|---|
-| Flutter app | `3.3.1+70` |
+| Flutter app | `3.3.2+71` |
 | open-note-core | `0.4.0` |
 | open-note-cli | `0.4.0` |
 | open-note-mcp | `0.4.0` |
 | SQLite schema | `v3` |
 
-See [CHANGELOG.md](CHANGELOG.md) for 3.3.1's Anthropic and OpenAI model-compatibility fixes; 3.3.0's enhanced document-import structure, self-hosted update service and announcements, system notifications, background residency and persistent reminders; 3.2.32's bundled whisper.cpp and warm-up; 3.2.31's model-download resilience and diagnostic logging; 3.2.30's Windows Whisper installation fix; 3.2.29's menu bar red-dot size; 3.2.28's quick entry and menu bar status; 3.2.27's media prompts and unified summaries; 3.2.26's default window size; 3.2.25's media detail levels and logging; 3.2.24's media toggles and expert menu; 3.2.23's conversation title details; 3.2.22's conversation title layout; 3.2.21's model list and switching; 3.2.20's welcome-page layout, template context, and model-status distinction; 3.2.19's AI provider templates and deletion rules; 3.2.18's multiple embedding-model versions and automatic rebuilds; 3.2.17's local embedding-model download; 3.2.16's settings layout and network-hint fixes; 3.2.15's desktop experience fixes; 3.2.14's image-paste fix; 3.2.13's interface adjustments; and 3.2.12's relative-time fix. See [packages/CHANGELOG.md](packages/CHANGELOG.md) for fixes, compatibility changes, and verification records for the Python packages' upgrade from 0.3.2 to 0.4.0.
+See [CHANGELOG.md](CHANGELOG.md) for 3.3.2's first-turn chat fast path and local embedding warm-up; 3.3.1's Anthropic and OpenAI model-compatibility fixes; 3.3.0's enhanced document-import structure, self-hosted update service and announcements, system notifications, background residency and persistent reminders; 3.2.32's bundled whisper.cpp and warm-up; 3.2.31's model-download resilience and diagnostic logging; 3.2.30's Windows Whisper installation fix; 3.2.29's menu bar red-dot size; 3.2.28's quick entry and menu bar status; 3.2.27's media prompts and unified summaries; 3.2.26's default window size; 3.2.25's media detail levels and logging; 3.2.24's media toggles and expert menu; 3.2.23's conversation title details; 3.2.22's conversation title layout; 3.2.21's model list and switching; 3.2.20's welcome-page layout, template context, and model-status distinction; 3.2.19's AI provider templates and deletion rules; 3.2.18's multiple embedding-model versions and automatic rebuilds; 3.2.17's local embedding-model download; 3.2.16's settings layout and network-hint fixes; 3.2.15's desktop experience fixes; 3.2.14's image-paste fix; 3.2.13's interface adjustments; and 3.2.12's relative-time fix. See [packages/CHANGELOG.md](packages/CHANGELOG.md) for fixes, compatibility changes, and verification records for the Python packages' upgrade from 0.3.2 to 0.4.0.
 
 ## Project structure
 

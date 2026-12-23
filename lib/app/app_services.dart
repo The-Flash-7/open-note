@@ -501,6 +501,17 @@ class AppServices {
     );
     if (started && embeddingModel.hasAnyInstalled) {
       await indexer.embedMissing();
+      if (settings.settings.hybridSearch &&
+          settings.settings.embeddingMode == 'local') {
+        final warmup = Stopwatch()..start();
+        final warmed = await embeddingClient.warmUpLocal();
+        AppLogger.instance.debug(
+          'bootstrap',
+          warmed
+              ? 'Local embedding warmed up in ${warmup.elapsedMilliseconds}ms'
+              : 'Local embedding warm-up did not complete',
+        );
+      }
     }
   }
 

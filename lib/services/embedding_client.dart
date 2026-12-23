@@ -80,6 +80,18 @@ class EmbeddingClient {
     return null;
   }
 
+  /// Loads the local embedding model before the first note query. The warm-up
+  /// vector is discarded and is not added to the query cache.
+  Future<bool> warmUpLocal() async {
+    if (settings().embeddingMode != 'local' || !gateway.isRunning) return false;
+    try {
+      final vectors = await embed(const ['OpenNote embedding warm-up']);
+      return vectors != null && vectors.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<List<List<double>>?> _remoteEmbed(
     List<String> texts,
     AiProviderConfig config,

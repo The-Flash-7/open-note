@@ -206,3 +206,16 @@ whisper.cpp / CUDA 版本、目标架构、编译参数、打包脚本或主程�
 700 MB 的 zip。如果找不到任何历史 CUDA 资产，发布会在创建 Release 前失败并提示打开开关。
 这段说明由 `scripts/release_cuda_note.py` 生成并放在自动说明前面；发布后如果手工
 替换 Release 正文，记得保留这一节。
+
+## Agent 首轮快速通道
+
+`AgentHarness.run` 只对**新建的 Agent 会话的第一条用户消息**走首轮路由：
+
+- 用当前 provider 的 `fastModel` 调一次 `AgentPrompts.firstTurnRouterSystem`，同时携带角色、自定义指令和长期偏好；
+- 返回 `chat` 时直接保存并显示 `reply`，不进入需求改写、RAG、工具目录和主模型；
+- 返回 `task` 时复用同一响应里的需求契约，不再调用第二次 `RequirementRewriter.rewrite`；
+- 路由失败、返回格式错误或需要确认时回退原流程；带附件、显式技能或界面指令时直接按任务处理；
+- 已有会话、问答模式和规划模式不受影响。
+
+新增测试在 `test/first_turn_router_test.dart`、`test/first_turn_harness_test.dart`
+和 `test/embedding_warmup_test.dart`。
